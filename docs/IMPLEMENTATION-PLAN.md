@@ -1,11 +1,11 @@
-# fav-visualizer — Implementation plan
-
 ---
 Status: Draft
 Version: 0.2
 Last updated: 2026-12-20
-Based on: [SPEC.md](./SPEC.md) v0.3, [TECHNICAL-DESIGN.md](./TECHNICAL-DESIGN.md) v0.3
+Based on: "[SPEC.md](./SPEC.md) v0.3, [TECHNICAL-DESIGN.md](./TECHNICAL-DESIGN.md) v0.3"
 ---
+
+# fav-visualizer — Implementation plan
 
 This plan splits the build order of the technical design (§9) into small tasks. Each one can be merged and checked on its own.
 

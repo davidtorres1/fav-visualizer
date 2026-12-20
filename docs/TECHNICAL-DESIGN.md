@@ -1,11 +1,11 @@
-# fav-visualizer — Technical design
-
 ---
 Status: Draft
 Version: 0.3
 Last updated: 2026-12-20
-Based on: [SPEC.md](./SPEC.md) v0.3
+Based on: "[SPEC.md](./SPEC.md) v0.3"
 ---
+
+# fav-visualizer — Technical design
 
 ## 1. Stack
 
