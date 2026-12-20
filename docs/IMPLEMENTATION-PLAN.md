@@ -2,9 +2,9 @@
 
 ---
 Status: Draft
-Version: 0.1
+Version: 0.2
 Last updated: 2026-12-20
-Based on: [SPEC.md](./SPEC.md) v0.3, [TECHNICAL-DESIGN.md](./TECHNICAL-DESIGN.md) v0.2
+Based on: [SPEC.md](./SPEC.md) v0.3, [TECHNICAL-DESIGN.md](./TECHNICAL-DESIGN.md) v0.3
 ---
 
 This plan splits the build order of the technical design (§9) into small tasks. Each one can be merged and checked on its own.
@@ -61,7 +61,7 @@ This plan splits the build order of the technical design (§9) into small tasks.
 | 3.6 | Web filters and folder tree | 3.5 |
 | 3.7 | Web bookmark detail panel | 3.5 |
 | **M4** | **Two-way sync** | |
-| 4.1 | Migration 0004: `sync_ops` | 2.1 |
+| 4.1 | Migration 0004: `sync_ops`, `ws_tickets` | 2.1 |
 | 4.2 | Shared schemas: ops, acks, WebSocket | 2.2 |
 | 4.3 | Op queue service, pull and ack routes | 2.5, 4.1, 4.2 |
 | 4.4 | Trash, restore, bulk delete, empty trash | 3.4, 4.3 |
@@ -145,7 +145,7 @@ flowchart LR
 - **Objective:** Confirm or change the decisions in TD §10, and settle the gaps this plan found in the design (§4 below), before any sync schema is written.
 - **Files affected:** `docs/TECHNICAL-DESIGN.md` (new version), `docs/SPEC.md` if a decision changes behaviour.
 - **Dependencies:** —
-- **Expected outcome:** Every TD §10 item is marked confirmed or changed. Every gap in §4 has a written answer in the design doc.
+- **Expected outcome:** Every TD §10 item is marked confirmed or changed. Every gap in §4 has a written answer in the design doc (done in TD v0.3).
 - **Verification criteria:** The design doc has a new version and changelog entry. §4 of this plan has no open item that blocks M2 (items for later milestones can stay open until that milestone starts).
 
 ---
@@ -314,7 +314,7 @@ flowchart LR
 - **Objective:** All tables one-way sync needs, as in TD §4.
 - **Files affected:** `apps/api/src/db/migrations/0002_sync.sql`.
 - **Dependencies:** 0.1, 1.10
-- **Expected outcome:** `devices`, `pairing_codes`, `bookmarks` (all columns from TD §4 except `search`, which comes in 3.1; `tagging_status` defaults to `pending`), `placements`, `sync_events`, plus the snapshot staging table chosen in 0.1 (§4 gap G1). All constraints are named; CHECK constraints cover every enum-like column and `status = 'trashed'` ⇔ `trashed_at is not null`; indexes as in TD §4.
+- **Expected outcome:** `devices`, `pairing_codes`, `bookmarks` (all columns from TD §4 except `search`, which comes in 3.1; includes `title_updated_at`; `tagging_status` defaults to `pending`), `placements`, `sync_events` and `sync_snapshot_nodes`. All constraints are named; CHECK constraints cover every enum-like column and `status = 'trashed'` ⇔ `trashed_at is not null`; indexes as in TD §4.
 - **Verification criteria:** Repo-level test inserts: a duplicate `(user_id, normalized_url)` hits `bookmarks_user_url_uq`; `status='trashed'` without `trashed_at` hits the CHECK; deleting a device cascades to its placements; deleting a user cascades to everything.
 
 #### 2.2 Shared schemas: devices, snapshot, events
@@ -364,7 +364,7 @@ flowchart LR
 - **Objective:** `POST /v1/sync/snapshot`: multi-part full snapshot, reconciled against the device's placements on the last part.
 - **Files affected:** `apps/api/src/modules/sync/{routes.ts,service.ts,repo.ts,snapshot.ts}`, tests.
 - **Dependencies:** 2.5
-- **Expected outcome:** Parts are staged per `(device_id, snapshot_id)`; parts before the last return `202 { received }`. The last part runs one transaction that diffs staged nodes against current placements: new nodes are created, changed ones updated, missing ones removed (with rule 3), and the counts are returned. Bulk inserts are batched under the 65,535-parameter limit. `appFolderNodeId` is saved on the device. Stale staging rows from abandoned snapshots are cleaned up.
+- **Expected outcome:** Parts are staged in `sync_snapshot_nodes` per `(device_id, snapshot_id)`; parts before the last return `202 { received }`. The last part runs one transaction that diffs staged nodes against current placements: new nodes are created, changed ones updated, missing ones removed (with rule 3), and the counts are returned. Bulk inserts are batched under the 65,535-parameter limit. `appFolderNodeId` is saved on the device. The last part deletes its staging rows; a new snapshot from the same device deletes that device's older staging rows, and the daily prune (6.6) catches the rest.
 - **Verification criteria:**
   - **Scenario 1:** two devices snapshot overlapping bookmarks → shared URLs are one bookmark with two `deviceIds`.
   - A second snapshot with one node removed and one retitled → `{ created: 0, updated: 1, removed: 1 }`.
@@ -382,7 +382,7 @@ flowchart LR
 - **Objective:** WXT project with the MV3 manifest and an in-memory fake of the Chrome APIs it uses (TD §8 "Extension").
 - **Files affected:** `apps/extension/{wxt.config.ts,vitest.config.ts}`, `apps/extension/src/background.ts`, `apps/extension/src/popup/index.html`, `apps/extension/test/fake-chrome/{bookmarks.ts,storage.ts,alarms.ts,index.ts}`, tests for the fake.
 - **Dependencies:** 1.2, 1.3
-- **Expected outcome:** Manifest permissions: `bookmarks`, `storage`, `alarms`; `host_permissions` only for the API origin (from a build-time env var). No content scripts. The fake `chrome.bookmarks` keeps a tree and fires `onCreated`/`onChanged`/`onMoved`/`onRemoved`/`onImportEnded` with Chrome's payload shapes.
+- **Expected outcome:** Manifest permissions: `bookmarks`, `storage`, `alarms`; `host_permissions` only for the API origin (`WXT_API_ORIGIN`, set at build time). No content scripts. The fake `chrome.bookmarks` keeps a tree and fires `onCreated`/`onChanged`/`onMoved`/`onRemoved`/`onImportEnded` with Chrome's payload shapes.
 - **Verification criteria:** `pnpm --filter @fav/extension build` produces a loadable unpacked extension (manual: load it in Chrome, no errors on `chrome://extensions`). Fake tests: `remove` on a folder fires one `onRemoved` for the folder (like Chrome), `move` fires `onMoved` with old and new parent.
 
 #### 2.9 Extension storage and API client
@@ -474,11 +474,11 @@ flowchart LR
 
 ### M4 — Two-way sync
 
-#### 4.1 Migration 0004: `sync_ops`
-- **Objective:** The per-device op queue table (TD §4).
+#### 4.1 Migration 0004: `sync_ops`, `ws_tickets`
+- **Objective:** The per-device op queue and WebSocket ticket tables (TD §4).
 - **Files affected:** `apps/api/src/db/migrations/0004_sync_ops.sql`.
 - **Dependencies:** 2.1
-- **Expected outcome:** `sync_ops` with CHECKs on `type`/`status`, the partial index `(device_id, id) where status = 'pending'`, and `app_role` usage on its sequence.
+- **Expected outcome:** `sync_ops` with CHECKs on `type`/`status`, the partial index `(device_id, id) where status = 'pending'`, and `app_role` usage on its sequence. `ws_tickets` as in TD §4.
 - **Verification criteria:** Migration applies; an op with `type = 'move'` hits the CHECK; deleting the device cascades to its ops.
 
 #### 4.2 Shared schemas: ops, acks, WebSocket
@@ -519,14 +519,14 @@ flowchart LR
 - **Objective:** `POST /v1/bookmarks` and `PATCH /v1/bookmarks/:id` (title only here).
 - **Files affected:** `apps/api/src/modules/bookmarks/{routes.ts,service.ts,repo.ts}`, tests.
 - **Dependencies:** 3.4, 4.3
-- **Expected outcome:** Create normalizes the URL, refuses non-http(s) with `422 INVALID_URL`, returns `409 BOOKMARK_EXISTS { existingId, status }` on a duplicate, and enqueues `create` ops into each device's app folder. Title edit updates the bookmark, records the app-edit timestamp used by rule 4 (see gap G5) and enqueues `update` ops. The `tags` field is accepted but ignored until 7.8.
+- **Expected outcome:** Create normalizes the URL, refuses non-http(s) with `422 INVALID_URL`, returns `409 BOOKMARK_EXISTS { existingId, status }` on a duplicate, and enqueues `create` ops into each device's app folder. Title edit updates the bookmark, sets `title_updated_at` (used by rule 4) and enqueues `update` ops. The `tags` field is accepted but ignored until 7.8.
 - **Verification criteria:** Tests: creating with a tracking-param variant of an existing URL → `409` with the existing id; `ftp://x` → `422 INVALID_URL`; create with two paired devices → two `create` ops with no `parentNodeId`; title edit → one `update` op per placement.
 
 #### 4.6 Echo guard and conflict-rule wiring
 - **Objective:** Close the loop between ops and browser events (TD §3.1 "Echo guard", rules 1, 2, 4, 5).
 - **Files affected:** `apps/api/src/modules/sync/service.ts`, `apps/api/test/sync-scenarios/*.test.ts`, `apps/api/test/helpers/sim-device.ts`.
 - **Dependencies:** 4.4, 4.5
-- **Expected outcome:** A `created` event with `originOpId` attaches the placement to that op's bookmark (and is idempotent with the ack in 4.3). A `changed` title event vs. an app title edit picks the newer one; if the browser wins, `update` ops go to the other devices. A simulated-device helper drives the real endpoints for multi-device stories.
+- **Expected outcome:** A `created` event with `originOpId` attaches the placement to that op's bookmark (and is idempotent with the ack in 4.3). A `changed` title event vs. an app title edit picks the newer one (`occurredAt` vs. `title_updated_at`); if the browser wins, `update` ops go to the other devices. A simulated-device helper drives the real endpoints for multi-device stories.
 - **Verification criteria:** Scenario tests from TD §8:
   - **3:** browser offline, app deletes, browser edits the title, browser reconnects → the bookmark stays trashed and the `remove` op is still delivered.
   - **4:** browser re-adds a trashed URL → bookmark restored.
@@ -545,10 +545,10 @@ flowchart LR
 - **Files affected:** `apps/api/src/modules/realtime/{routes.ts,hub.ts,notifier.ts,tickets.ts}`, `apps/api/src/plugins/realtime.ts`, calls to `notifier.notify(tx, …)` in the sync, bookmarks and devices services, tests.
 - **Dependencies:** 4.2, 4.3
 - **Expected outcome:**
-  - `POST /v1/ws-ticket` (web or device auth) → a single-use ticket valid 30 s (storage per gap G2).
+  - `POST /v1/ws-ticket` (web or device auth) → a single-use ticket valid 30 s, stored hashed in `ws_tickets`. Redeeming sets `used_at` atomically (`update … where used_at is null and expires_at > now() returning …`).
   - `GET /v1/ws?ticket=` upgrades, binds the socket to the user (and device), answers `ping`, closes on invalid messages.
   - `Notifier.notify(tx, event)` runs `pg_notify('fav_events', …)` inside the writing transaction. The hub `listen`s and forwards `ops_available` to the target devices and `bookmarks_changed` / `devices_changed` to the user's web sockets.
-- **Verification criteria:** Tests with a real socket: a used or expired ticket is refused; deleting a bookmark sends `ops_available` to each device and `bookmarks_changed` to the web socket; a rolled-back transaction sends nothing; another user's socket gets nothing.
+- **Verification criteria:** Tests with a real socket: a used or expired ticket is refused; two concurrent redeems of one ticket let only one through; deleting a bookmark sends `ops_available` to each device and `bookmarks_changed` to the web socket; a rolled-back transaction sends nothing; another user's socket gets nothing.
 
 #### 4.9 Extension op applier
 - **Objective:** Apply ops to the browser and ack them (TD §3.1, §7 "Extension").
@@ -682,14 +682,14 @@ flowchart LR
 - **Objective:** The review queue (TD §3 "cleanup", §5 "Cleanup").
 - **Files affected:** `apps/api/src/modules/cleanup/{routes.ts,service.ts,repo.ts}`, `apps/api/src/modules/bookmarks/{repo.ts,service.ts}` (`health` in summaries, `linkHealth` in detail, `flag=dead`), tests.
 - **Dependencies:** 4.4, 6.3, 6.4
-- **Expected outcome:** `GET /v1/cleanup` lists active bookmarks that are flagged (not dismissed) or low value, with reason, since, last outcome and per-reason `counts`. `approve` trashes them with `trash_reason = cleanup` and enqueues `remove` ops through the bookmarks service. `dismiss` sets `dismissed_at` (for low value: per gap G4).
-- **Verification criteria:** Tests: the queue includes each reason and filters by `reason`; approve → trashed + ops; dismissed items leave the queue and return when the outcome changes; counts match items.
+- **Expected outcome:** `GET /v1/cleanup` lists active bookmarks that are flagged (not dismissed) or low value, with reason, since, last outcome and per-reason `counts`. `approve` trashes them with `trash_reason = cleanup` and enqueues `remove` ops through the bookmarks service. `dismiss` sets `dismissed_at`; for a low-value item it clears `low_value_at` instead.
+- **Verification criteria:** Tests: the queue includes each reason and filters by `reason`; approve → trashed + ops; dismissed items leave the queue and return when the outcome changes; dismissing a low-value item clears its flag; counts match items.
 
 #### 6.6 Maintenance crons: trash purge and pruning
 - **Objective:** The daily housekeeping jobs (TD §3 "jobs").
 - **Files affected:** `apps/api/src/jobs/maintenance.ts`, `apps/api/src/jobs/queues.ts`, tests.
 - **Dependencies:** 4.4, 5.2, 6.1
-- **Expected outcome:** Daily: hard-delete bookmarks trashed > 30 days ago; delete `sync_events` > 30 days; delete acked `sync_ops` > 30 days; delete `link_checks` > 90 days. Each runs in batches so it never holds long locks.
+- **Expected outcome:** Daily: hard-delete bookmarks trashed > 30 days ago; delete `sync_events` > 30 days; delete acked `sync_ops` > 30 days; delete `link_checks` > 90 days; delete `sync_snapshot_nodes` rows > 1 day old; delete expired `ws_tickets`. Each runs in batches so it never holds long locks.
 - **Verification criteria:** Job tests with the fake clock: a 31-day-old trashed bookmark is gone with its placements, content and health rows; a 29-day-old one stays; pending ops are never pruned.
 
 #### 6.7 Web cleanup queue and health badges
@@ -735,7 +735,7 @@ flowchart LR
 - **Objective:** Filter by tag and show tags everywhere bookmarks appear.
 - **Files affected:** `apps/api/src/modules/bookmarks/{repo.ts,service.ts}`, tests.
 - **Dependencies:** 3.3, 7.3
-- **Expected outcome:** `tag[]` filter (bookmarks with any of the given tags; see gap G6 on any/all), `flag=untagged`, `tags` in summaries, `tagging` in details.
+- **Expected outcome:** `tag[]` filter (matches bookmarks with any of the given tags), `flag=untagged`, `tags` in summaries, `tagging` in details.
 - **Verification criteria:** Repo tests: tag filter and `q` combine; `untagged` excludes bookmarks with any tag; tags come back in a stable order.
 
 #### 7.5 Tag result processing (pure)
@@ -757,11 +757,11 @@ flowchart LR
 - **Files affected:** `apps/api/src/modules/tagging/{jobs.ts,service.ts,repo.ts,routes.ts}`, `apps/api/src/modules/bookmarks/routes.ts` (`POST /v1/bookmarks/retag`), `apps/api/src/jobs/queues.ts`, tests.
 - **Dependencies:** 4.8, 5.2, 5.5, 7.3, 7.5, 7.6
 - **Expected outcome:**
-  - `tagging.drain` runs with concurrency 1 (singleton). Each run takes the next chunk of pending bookmarks whose content is ready (gap G3): 25–50 while there's a backlog, 1 otherwise. It loads the current vocabulary, calls the LLM, processes and saves results, then re-enqueues itself while pending bookmarks remain.
-  - New bookmarks enqueue a drain. An LLM transport failure puts the chunk back to `pending`; invalid output twice marks them `failed` with `tagging_error`.
+  - `tagging.drain` runs with concurrency 1 (singleton). Each run takes the next chunk of pending bookmarks that have a `page_content` row (fetched, blocked or failed): 25–50 while there's a backlog, 1 otherwise. It loads the current vocabulary, calls the LLM, processes and saves results, then re-enqueues itself while pending bookmarks remain.
+  - `content.fetch` enqueues a drain when it finishes, so new bookmarks are tagged after their page is fetched. An LLM transport failure puts the chunk back to `pending`; invalid output twice marks them `failed` with `tagging_error`.
   - `POST /v1/bookmarks/retag` sets the chosen bookmarks to `pending` and removes their `source=llm` tags (user tags and exclusions stay).
   - `GET /v1/tagging/status`; `tagging_progress` WebSocket messages after each chunk.
-- **Verification criteria:** Job tests with the fake LLM: 120 pending bookmarks are processed in 3 sequential chunks and chunk 2's prompt includes tags created by chunk 1; locked user tags survive a re-tag; a transport error leaves bookmarks `pending`; two drain jobs never run at once.
+- **Verification criteria:** Job tests with the fake LLM: 120 pending bookmarks are processed in 3 sequential chunks and chunk 2's prompt includes tags created by chunk 1; locked user tags survive a re-tag; a transport error leaves bookmarks `pending`; two drain jobs never run at once; a pending bookmark without `page_content` is not picked.
 
 #### 7.8 Tags on bookmark creation
 - **Objective:** Honour `tags` in `POST /v1/bookmarks`.
@@ -833,15 +833,17 @@ flowchart LR
 
 ## 4. Gaps found in the design
 
-To be answered in task 0.1. Each one names the task it blocks.
+All resolved on 2026-12-20 and written into TD v0.3. The tasks above already reflect these decisions.
 
-| # | Gap | Proposal | Blocks |
+| # | Gap | Decision | Affects |
 |---|---|---|---|
-| G1 | Where snapshot parts wait until the last part arrives isn't specified. | A `sync_snapshot_nodes` table keyed by `(device_id, snapshot_id)`, cleared after reconcile and by the daily prune for abandoned snapshots. | 2.1, 2.6 |
-| G2 | Where WebSocket tickets live (single-use, 30 s) isn't specified. In-memory breaks with more than one API process. | A small `ws_tickets` table (hashed ticket, expiry, `used_at`), or in-memory while there's one API process. | 4.8 |
-| G3 | Tagging should wait for content, but the order between `content.fetch` and `tagging.drain` isn't stated. | The drain only picks bookmarks with a `page_content` row (fetched, blocked or failed); `content.fetch` enqueues a drain when it finishes. | 7.7 |
-| G4 | "Dismiss" for a **low-value** item: there's no outcome that can change, so the item would come back never or always. | Dismissing a low-value item clears `low_value_at`. | 6.5 |
-| G5 | Rule 4 compares the browser event to the bookmark's `updated_at`, but `updated_at` also changes on trash, low value, tagging, etc. A non-title change could win a title conflict. | Add `title_updated_at` to `bookmarks` and compare against it. | 2.1, 4.5 |
-| G6 | `tag[]` filter: match any or all of the tags? | Any (OR), matching the existing repo example in TD §4.1. | 7.4 |
-| G7 | Production hosting isn't covered: how the web app is served from the API's origin, TLS, process manager, where the worker runs, backups. | A separate deployment doc before the first real deploy; dev uses the Vite proxy (task 1.15). | — (before first deploy) |
-| G8 | The extension's API origin: build-time only, or configurable in the popup? | Build-time env var (`WXT_API_ORIGIN`), since `host_permissions` must list it anyway. | 2.8 |
+| G1 | Where snapshot parts wait until the last part arrives. | A `sync_snapshot_nodes` staging table keyed by `(device_id, snapshot_id)`, cleared after reconcile and by the daily prune for abandoned snapshots. | 2.1, 2.6, 6.6 |
+| G2 | Where single-use, 30 s WebSocket tickets live. In-memory breaks with more than one API process. | A `ws_tickets` table (hashed ticket, expiry, `used_at`), pruned daily. | 4.1, 4.8, 6.6 |
+| G3 | Ordering between `content.fetch` and `tagging.drain`. | The drain only picks bookmarks with a `page_content` row (fetched, blocked or failed); `content.fetch` enqueues a drain when it finishes. | 7.7 |
+| G4 | What "dismiss" means for a low-value item, which has no outcome that can change. | Dismissing a low-value item clears `low_value_at`. | 6.5 |
+| G5 | Rule 4 compared against `updated_at`, which also changes on trash, low value, tagging, etc. | A `title_updated_at` column on `bookmarks`, set only by app title edits. | 2.1, 4.5, 4.6 |
+| G6 | Whether several `tag[]` values match any or all. | Any (OR). | 7.4 |
+| G7 | Production hosting (serving the web app from the API origin, TLS, worker, backups). | Out of scope for TD (§11). A separate deployment doc is written before the first real deploy; dev uses the Vite proxy. | Before first deploy |
+| G8 | How the extension knows the API origin. | Build-time env var `WXT_API_ORIGIN`; no runtime setting. | 2.8 |
+
+**Still open for task 0.1:** confirming the decisions in TD §10.

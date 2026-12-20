@@ -2,7 +2,7 @@
 
 ---
 Status: Draft
-Version: 0.2
+Version: 0.3
 Last updated: 2026-12-20
 Based on: [SPEC.md](./SPEC.md) v0.3
 ---
@@ -126,18 +126,19 @@ Dependencies point one way: `routes → service → repo`. Modules call each oth
 | **sync** | Takes in snapshots and incremental events from extensions. Maintains each browser's copy of a bookmark (`placements`). Upserts merged `bookmarks` by normalized URL. Writes per-device ops when the app changes something. Serves ops and records acks. Owns the **conflict rules** (§3.1). |
 | **bookmarks** | Search and filtering, detail view, create from the web app, title edit, low-value flag, trash and restore, emptying the trash, and the browser folder tree (from placement metadata). |
 | **tags** | Lists tags with counts. Rename (the old name becomes an alias), merge, delete (optionally blocked). Sets a bookmark's tags by hand: added tags get `source=user`, removed ones go to the exclusions list. Enforces the 3-tag cap. |
-| **tagging** | One job, `tagging.drain`, with concurrency 1. Each run takes the next chunk of untagged bookmarks: 25–50 while there's a backlog (the first import), 1 for a new bookmark. It sends the chunk plus the current tag list and aliases to Haiku 4.5 and validates the output. Then it normalizes the tags, resolves aliases, skips blocked and excluded tags, and saves the result. It keeps re-enqueuing itself while untagged bookmarks remain, which makes the chunked import sequential by construction. Manual re-tag marks the chosen bookmarks pending and keeps `source=user` tags. |
+| **tagging** | One job, `tagging.drain`, with concurrency 1. Each run takes the next chunk of untagged bookmarks whose content is ready (they have a `page_content` row, even a blocked or failed one): 25–50 while there's a backlog (the first import), 1 for a new bookmark. It sends the chunk plus the current tag list and aliases to Haiku 4.5 and validates the output. Then it normalizes the tags, resolves aliases, skips blocked and excluded tags, and saves the result. It keeps re-enqueuing itself while untagged bookmarks remain, which makes the chunked import sequential by construction. Manual re-tag marks the chosen bookmarks pending and keeps `source=user` tags. `content.fetch` enqueues a drain when it finishes, so a new bookmark is tagged only after its page is fetched. |
 | **content** | Fetches pages (`content.fetch` job) through `safe-fetch`. Extracts readable text (capped at ~8k chars, about 2k tokens), title, description, favicon and OG image. On a blocked page, falls back to title, URL and folder path. Stores a `content_hash`. |
 | **linkcheck** | Gives each bookmark a `next_check_at` spread evenly across a 7-day window. A cron job enqueues the due checks, rate-limited per host. Each check is classified as `ok`, `http_error` (404/410/5xx), `dns_error`, `timeout`, `offsite_redirect`, `parked` or `homepage_redirect`. **Flag rule:** 3 consecutive failing outcomes spanning at least 14 days. Also supports a manual "check now". |
-| **cleanup** | The review queue: active bookmarks that are flagged dead, redirected or parked, or marked low value by the user, and not dismissed. Bulk approve sends them to the trash; dismiss keeps them until the outcome changes. |
+| **cleanup** | The review queue: active bookmarks that are flagged dead, redirected or parked, or marked low value by the user, and not dismissed. Bulk approve sends them to the trash; dismiss keeps them until the outcome changes. Dismissing a low-value item clears `low_value_at` instead, since no outcome can change for it. |
 | **graph** | Returns clusters (one per tag, with its size) and edges (how often two tags appear on the same bookmark), plus the bookmarks in a cluster on demand. |
-| **realtime** | WebSocket hub. Workers and the API emit `pg_notify('fav_events', …)`, and the hub forwards to sockets: `ops_available` to devices, and `bookmarks_changed` / `tagging_progress` to web sessions. |
-| **jobs (plugin)** | pg-boss setup, queue definitions, retry policies, cron schedules: link-check due scan every 10 min, trash purge daily, sync-event/op pruning daily. |
+| **realtime** | WebSocket hub. Workers and the API emit `pg_notify('fav_events', …)`, and the hub forwards to sockets: `ops_available` to devices, and `bookmarks_changed` / `tagging_progress` to web sessions. Sockets authenticate with single-use tickets stored hashed in `ws_tickets`, so any API process can redeem them. |
+| **jobs (plugin)** | pg-boss setup, queue definitions, retry policies, cron schedules: link-check due scan every 10 min, trash purge daily, daily pruning of sync events, acked ops, abandoned snapshot staging rows and expired WebSocket tickets. |
 
 ### 3.1 Sync design and conflict rules
 - **Bookmark vs. placement.** A `bookmark` is the merged item (one per normalized URL per user). A `placement` is one browser's copy (`device_id` + Chrome `node_id`), with its original URL, title and folder path. A bookmark can have several placements, even in the same browser.
 - **Browser → backend.**
   - On pairing, the extension sends a full **snapshot** in parts. It sends one again daily, and after `onImportEnded`, as a drift safety net.
+  - Parts are staged in `sync_snapshot_nodes` until the last part arrives. The last part reconciles the staged nodes against the device's placements in one transaction, then deletes the staging rows.
   - Between snapshots it sends **incremental events**: `created`, `changed`, `moved`, `removed`.
   - Events carry a client-generated `eventId`. Duplicates are ignored, so resending is always safe.
 - **Backend → browser.** When the app changes something, it writes **ops** into a per-device queue (`sync_ops`, ordered by `id`). There are three kinds: `create` into the fav-visualizer folder, `remove` a node, and `update` a title. The extension pulls ops after its cursor, applies them and acks each one as `applied`, `skipped` or `failed`.
@@ -147,7 +148,7 @@ Dependencies point one way: `routes → service → repo`. Modules call each oth
   1. **A delete from the app wins.** Once a bookmark is trashed, `changed` / `moved` events for its placements are ignored. Its `remove` ops are still delivered.
   2. **Re-adding a URL restores it.** A browser `created` event for a trashed bookmark's URL, with `dateAdded > trashed_at`, takes it out of the trash.
   3. **Deleting in a browser** removes only that placement. If no placement is left on any device, the bookmark goes to the trash (`trash_reason = browser_removed`), so it's still recoverable for 30 days.
-  4. **Other conflicts** (a title edited in both places) go to the newest change: the event's `occurredAt` vs. the app edit's `updated_at`.
+  4. **Other conflicts** (a title edited in both places) go to the newest change: the event's `occurredAt` vs. the bookmark's `title_updated_at`. A separate column is used because `updated_at` also changes on trash, low value and tagging, which must not win a title conflict.
   5. **A `remove` op for a node that no longer exists** is acked `skipped` and counts as success.
 - **Undo from the trash** writes `create` ops. Each goes into the placement's original folder if it still exists, otherwise into the fav-visualizer folder.
 - **Revoking a device** deletes its placements and pending ops. Its bookmarks stay in the tool.
@@ -176,6 +177,7 @@ bookmarks
   title, domain (eTLD+1),
   status ('active'|'trashed'), trashed_at, trash_reason ('user'|'cleanup'|'browser_removed'),
   low_value_at (nullable),
+  title_updated_at (set only by app title edits; rule 4 in §3.1),
   tagging_status ('pending'|'done'|'failed'), tagging_error, tagged_at,
   search tsvector GENERATED (title + domain + content excerpt via trigger),
   created_at, updated_at
@@ -189,6 +191,15 @@ placements
   url (original), title, folder_path text[], date_added, created_at, updated_at
   UNIQUE (device_id, node_id)
   INDEX (bookmark_id)
+
+sync_snapshot_nodes                  -- staging for multi-part snapshots, cleared on reconcile
+  device_id (FK cascade), snapshot_id (uuid), part int, node_id, parent_node_id,
+  url, title, folder_path text[], date_added, received_at
+  PRIMARY KEY (device_id, snapshot_id, node_id)
+
+ws_tickets                           -- single-use WebSocket tickets, pruned daily
+  ticket_hash (pk), user_id, device_id (nullable: null for web sessions),
+  expires_at, used_at (nullable)
 
 sync_events                          -- idempotency log, pruned after 30 days
   device_id, event_id (uuid), received_at
@@ -334,7 +345,7 @@ Anything not in the map is rethrown and becomes `INTERNAL` (§7).
 Conventions:
 - All routes are under `/v1`, and bodies are JSON.
 - **Web app** authenticates with a session cookie (`SameSite=Lax`, `Secure`, `httpOnly`). It's served from the same origin as the API, so no CORS is needed.
-- **Extension** authenticates with `Authorization: Bearer <device token>`. Its `host_permissions` include the API origin.
+- **Extension** authenticates with `Authorization: Bearer <device token>`. Its `host_permissions` include the API origin, which is set at build time (`WXT_API_ORIGIN`). There is no runtime server setting.
 - **List endpoints** use cursor pagination: `?cursor=&limit=` (default 50, max 200) → `{ items, nextCursor }`.
 - **Errors** use the shared envelope (§7).
 
@@ -386,7 +397,7 @@ Op = { id, type: 'create', bookmarkId, url, title, parentNodeId? }   // parentNo
 ### Realtime
 | Method & path | Auth | Notes |
 |---|---|---|
-| `POST /v1/ws-ticket` | web or extension | `{ ticket, expiresAt }`: single-use, 30 s. Needed because a browser WebSocket can't send headers. |
+| `POST /v1/ws-ticket` | web or extension | `{ ticket, expiresAt }`: single-use, 30 s, stored hashed in `ws_tickets`. Needed because a browser WebSocket can't send headers. |
 | `GET /v1/ws?ticket=` | ticket | Upgrade. Clients send `{ type: 'ping' }` every 20 s (keeps the MV3 service worker alive). |
 
 Server messages: `{ type: 'ops_available' }` (devices); `{ type: 'bookmarks_changed', ids }`, `{ type: 'tagging_progress', pending, done }`, `{ type: 'devices_changed' }` (web).
@@ -407,7 +418,7 @@ Server messages: `{ type: 'ops_available' }` (devices); `{ type: 'bookmarks_chan
 | `DELETE /v1/trash` | — | `{ deleted }` (empty the trash now) |
 | `GET /v1/folders` | — | `{ devices: { deviceId, tree: FolderNode[] }[] }` |
 
-Search: `q` matches trigram similarity on title and URL, OR full-text search over title, domain and excerpt, then ranks the results by combining both scores. The client debounces input (~150 ms).
+Search: `q` matches trigram similarity on title and URL, OR full-text search over title, domain and excerpt, then ranks the results by combining both scores. The client debounces input (~150 ms). Several `tag[]` values match bookmarks with **any** of the tags.
 
 ### Cleanup (web)
 | Method & path | Request | Response |
@@ -608,3 +619,12 @@ These fill gaps in SPEC.md. Confirm them, or change them, before building.
 7. **Web login** is email and password for the single user, created with a CLI script.
 8. **Undo from the trash** restores into the original browser folder if it still exists, otherwise into the fav-visualizer folder.
 9. **Shared code is consumed as TS source.** Node's type stripping must accept `@fav/shared` through the pnpm symlink; it resolves to the real path outside `node_modules`. If that fails, build `@fav/shared` with `tsc` instead.
+
+## 11. Out of scope for this document
+
+- **Production hosting**: serving the web app from the API origin, TLS, the process manager, where the worker runs and backups. These go in a separate deployment doc, written before the first real deploy. In development, the Vite dev server proxies `/v1` to the API.
+
+## Changelog
+
+- **0.3** (2026-12-20): Settled the gaps found while planning the implementation ([IMPLEMENTATION-PLAN.md](./IMPLEMENTATION-PLAN.md) §4). Snapshot parts are staged in `sync_snapshot_nodes`. WebSocket tickets are stored in `ws_tickets`. Title conflicts compare against a new `title_updated_at` column. Tagging waits for page content. Dismissing a low-value item clears the flag. The `tag[]` filter matches any tag. The extension's API origin is set at build time. Hosting moves to a separate doc (§11).
+- **0.2**: Raw SQL data access through postgres.js tagged templates instead of an ORM or query builder, with plain `.sql` migrations.
