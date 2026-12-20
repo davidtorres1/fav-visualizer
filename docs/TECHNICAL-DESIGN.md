@@ -1,6 +1,6 @@
 ---
 Status: Draft
-Version: 0.3
+Version: 0.4
 Last updated: 2026-12-20
 Based on: "[SPEC.md](./SPEC.md) v0.3"
 ---
@@ -608,7 +608,7 @@ Each milestone ends with its tests green and something usable.
 
 ## 10. Decisions this plan makes beyond the spec
 
-These fill gaps in SPEC.md. Confirm them, or change them, before building.
+These fill gaps in SPEC.md. All nine were confirmed on 2026-12-20 (implementation plan task 0.1).
 
 1. **Deleting in a browser** removes only that browser's copy. If no browser has the bookmark anymore, it goes to the trash (recoverable for 30 days).
 2. **Re-adding a trashed URL in a browser** after it was trashed restores the bookmark.
@@ -618,7 +618,7 @@ These fill gaps in SPEC.md. Confirm them, or change them, before building.
 6. **The 3-tag cap** applies to manual tags too.
 7. **Web login** is email and password for the single user, created with a CLI script.
 8. **Undo from the trash** restores into the original browser folder if it still exists, otherwise into the fav-visualizer folder.
-9. **Shared code is consumed as TS source.** Node's type stripping must accept `@fav/shared` through the pnpm symlink; it resolves to the real path outside `node_modules`. If that fails, build `@fav/shared` with `tsc` instead.
+9. **Shared code is consumed as TS source.** Node's type stripping must accept `@fav/shared` through the pnpm symlink; it resolves to the real path outside `node_modules`. If that fails, build `@fav/shared` with `tsc` instead. The approach is confirmed; the spike in implementation plan task 1.2 checks that it works and records the result here.
 
 ## 11. Out of scope for this document
 
@@ -626,5 +626,6 @@ These fill gaps in SPEC.md. Confirm them, or change them, before building.
 
 ## Changelog
 
+- **0.4** (2026-12-20): Confirmed every decision in §10 unchanged (implementation plan task 0.1).
 - **0.3** (2026-12-20): Settled the gaps found while planning the implementation ([IMPLEMENTATION-PLAN.md](./IMPLEMENTATION-PLAN.md) §4). Snapshot parts are staged in `sync_snapshot_nodes`. WebSocket tickets are stored in `ws_tickets`. Title conflicts compare against a new `title_updated_at` column. Tagging waits for page content. Dismissing a low-value item clears the flag. The `tag[]` filter matches any tag. The extension's API origin is set at build time. Hosting moves to a separate doc (§11).
 - **0.2**: Raw SQL data access through postgres.js tagged templates instead of an ORM or query builder, with plain `.sql` migrations.

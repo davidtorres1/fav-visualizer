@@ -1,8 +1,8 @@
 ---
 Status: Draft
-Version: 0.2
+Version: 0.3
 Last updated: 2026-12-20
-Based on: "[SPEC.md](./SPEC.md) v0.3, [TECHNICAL-DESIGN.md](./TECHNICAL-DESIGN.md) v0.3"
+Based on: "[SPEC.md](./SPEC.md) v0.3, [TECHNICAL-DESIGN.md](./TECHNICAL-DESIGN.md) v0.4"
 ---
 
 # fav-visualizer — Implementation plan
@@ -846,4 +846,4 @@ All resolved on 2026-12-20 and written into TD v0.3. The tasks above already ref
 | G7 | Production hosting (serving the web app from the API origin, TLS, worker, backups). | Out of scope for TD (§11). A separate deployment doc is written before the first real deploy; dev uses the Vite proxy. | Before first deploy |
 | G8 | How the extension knows the API origin. | Build-time env var `WXT_API_ORIGIN`; no runtime setting. | 2.8 |
 
-**Still open for task 0.1:** confirming the decisions in TD §10.
+The decisions in TD §10 were all confirmed unchanged on 2026-12-20 (TD v0.4), which closes task 0.1.
