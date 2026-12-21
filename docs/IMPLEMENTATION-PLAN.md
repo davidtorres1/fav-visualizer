@@ -154,9 +154,9 @@ flowchart LR
 
 #### 1.1 Monorepo scaffold
 - **Objective:** Create the pnpm workspace layout from TD §2 with empty, typechecking packages.
-- **Files affected:** `package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `.gitignore`, `.nvmrc` (Node 24), `.npmrc`; `packages/shared/{package.json,tsconfig.json,src/index.ts}`; `apps/api/…`, `apps/web/…`, `apps/extension/…` (each with `package.json`, `tsconfig.json`, a placeholder `src/` entry).
+- **Files affected:** `package.json`, `pnpm-workspace.yaml` (also holds `engineStrict: true`; pnpm 12 ignores it in `.npmrc`), `tsconfig.base.json`, `.gitignore`, `.nvmrc` (Node 24); `packages/shared/{package.json,tsconfig.json,src/index.ts}`; `apps/api/…`, `apps/web/…`, `apps/extension/…` (each with `package.json`, `tsconfig.json`, a placeholder `src/` entry).
 - **Dependencies:** —
-- **Expected outcome:** `tsconfig.base.json` is `strict` with `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions` and `noEmit`. The root scripts `dev`, `test`, `typecheck`, `lint`, `db:migrate` exist (some as stubs). `engines.node` is `>=24`.
+- **Expected outcome:** `tsconfig.base.json` is `strict` with `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions` and `noEmit`. The root scripts `dev`, `test`, `typecheck`, `lint`, `db:migrate` exist (some as stubs). `engines.node` is `>=24`, and installing on an older Node fails. TypeScript is pinned to `~6.0`, because typescript-eslint (1.3) doesn't support 7.x yet.
 - **Verification criteria:**
   - `pnpm install` succeeds from a clean clone and writes a lockfile.
   - `pnpm -r typecheck` passes.
