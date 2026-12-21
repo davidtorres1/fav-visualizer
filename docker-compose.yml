@@ -1,0 +1,24 @@
+# PostgreSQL for dev and tests (TD §2, §4.1 "Roles").
+# docker/postgres/init.sql runs only when the data volume is empty. After
+# editing it, recreate the volume: docker compose down -v && docker compose up -d db
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      # 5433 on the host so it doesn't clash with a locally installed PostgreSQL.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # The PostgreSQL 18 image keeps its data under /var/lib/postgresql/18/.
+      - db-data:/var/lib/postgresql
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  db-data:
