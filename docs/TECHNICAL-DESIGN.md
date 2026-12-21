@@ -1,6 +1,6 @@
 ---
 Status: Draft
-Version: 0.4
+Version: 0.5
 Last updated: 2026-12-20
 Based on: "[SPEC.md](./SPEC.md) v0.3"
 ---
@@ -618,7 +618,8 @@ These fill gaps in SPEC.md. All nine were confirmed on 2026-12-20 (implementatio
 6. **The 3-tag cap** applies to manual tags too.
 7. **Web login** is email and password for the single user, created with a CLI script.
 8. **Undo from the trash** restores into the original browser folder if it still exists, otherwise into the fav-visualizer folder.
-9. **Shared code is consumed as TS source.** Node's type stripping must accept `@fav/shared` through the pnpm symlink; it resolves to the real path outside `node_modules`. If that fails, build `@fav/shared` with `tsc` instead. The approach is confirmed; the spike in implementation plan task 1.2 checks that it works and records the result here.
+9. **Shared code is consumed as TS source.** `@fav/shared` has no build step. Its `package.json` `exports` point at `./src/*.ts`, and every app imports it as `@fav/shared` through the pnpm workspace symlink. Node's type stripping accepts it because the symlink resolves to the real path outside `node_modules`, where stripping is allowed. If that ever fails, build `@fav/shared` with `tsc` instead.
+   - **Spike result** (implementation plan task 1.2, Node 24.22, Vite 8.4, WXT 0.21): it works in all three runtimes with no flags and no fallback. `node` runs an API file that imports it. `vite build` (web) and `wxt build` (extension) both bundle it. In WXT, auto-imports are turned off (`imports: false`) and `defineBackground` etc. are imported explicitly, so `tsc` doesn't depend on the generated `.wxt/` folder.
 
 ## 11. Out of scope for this document
 
@@ -626,6 +627,7 @@ These fill gaps in SPEC.md. All nine were confirmed on 2026-12-20 (implementatio
 
 ## Changelog
 
+- **0.5** (2026-12-20): Recorded the result of the shared-source spike in §10.9 (implementation plan task 1.2).
 - **0.4** (2026-12-20): Confirmed every decision in §10 unchanged (implementation plan task 0.1).
 - **0.3** (2026-12-20): Settled the gaps found while planning the implementation ([IMPLEMENTATION-PLAN.md](./IMPLEMENTATION-PLAN.md) §4). Snapshot parts are staged in `sync_snapshot_nodes`. WebSocket tickets are stored in `ws_tickets`. Title conflicts compare against a new `title_updated_at` column. Tagging waits for page content. Dismissing a low-value item clears the flag. The `tag[]` filter matches any tag. The extension's API origin is set at build time. Hosting moves to a separate doc (§11).
 - **0.2**: Raw SQL data access through postgres.js tagged templates instead of an ORM or query builder, with plain `.sql` migrations.
