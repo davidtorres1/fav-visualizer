@@ -1,0 +1,49 @@
+import js from '@eslint/js';
+import eslintReact from '@eslint-react/eslint-plugin';
+import { defineConfig, globalIgnores } from 'eslint/config';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
+
+export default defineConfig(
+  globalIgnores(['**/dist/', '**/.output/', '**/.wxt/', '**/coverage/']),
+
+  js.configs.recommended,
+  tseslint.configs.recommendedTypeChecked,
+  {
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+  },
+  {
+    files: ['**/*.js'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: { globals: globals.node },
+  },
+
+  // TD §4.1 rule 2: SQL only through tagged templates.
+  {
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          property: 'unsafe',
+          message: 'Use a tagged template (TD §4.1). `.unsafe` is only allowed in db/migrate.ts and db/boss-adapter.ts.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/api/src/db/migrate.ts', 'apps/api/src/db/boss-adapter.ts'],
+    rules: { 'no-restricted-properties': 'off' },
+  },
+
+  {
+    files: ['apps/web/**/*.{ts,tsx}'],
+    // Includes rules-of-hooks and exhaustive-deps; eslint-plugin-react-hooks would duplicate them.
+    extends: [eslintReact.configs['recommended-type-checked']],
+    languageOptions: { globals: globals.browser },
+  },
+);
