@@ -2,7 +2,7 @@
 Status: Draft
 Version: 0.4
 Last updated: 2026-12-23
-Based on: "[SPEC.md](./SPEC.md) v0.4, [TECHNICAL-DESIGN.md](./TECHNICAL-DESIGN.md) v0.7"
+Based on: "[SPEC.md](./SPEC.md) v0.4, [TECHNICAL-DESIGN.md](./TECHNICAL-DESIGN.md) v0.8"
 ---
 
 # fav-visualizer — Implementation plan
@@ -231,7 +231,7 @@ flowchart LR
 - **Objective:** `db/client.ts` and `db/errors.ts` exactly as in TD §4.1.
 - **Files affected:** `apps/api/src/db/client.ts`, `apps/api/src/db/errors.ts`, `apps/api/src/db/escape-like.ts`, tests.
 - **Dependencies:** 1.4, 1.7
-- **Expected outcome:** `createDb(config, appName)` returns a postgres.js `Sql` with `postgres.camel`, `int8` → `number`, `statement_timeout` 10 s, `idle_in_transaction_session_timeout` 30 s and `application_name`. `type Db = Sql`. `mapDbErrors(promise, { constraintName: () => AppError })` rethrows unmapped errors. `withTxRetry(fn)` retries `40001`/`40P01` up to 3 times.
+- **Expected outcome:** `createDb(config, appName)` returns a postgres.js `Sql` with `postgres.camel`, `int8` → `number`, `statement_timeout` 10 s, `idle_in_transaction_session_timeout` 30 s and `application_name`. `type Db = ISql` (pool, transaction or reserved connection) and `type DbPool = Sql`. `mapDbErrors(promise, { constraintName: () => AppError })` rethrows unmapped errors. `withTxRetry(fn)` reruns `fn` on `40001`/`40P01`, for up to 3 attempts in total.
 - **Verification criteria:** Tests against the dev DB: `select 1::int8` returns a `number`; a snake_case column comes back camelCased; a unique violation on a named constraint becomes the mapped `AppError`, and an unnamed one is rethrown; `withTxRetry` retries a forced serialization failure; `escapeLike('50%_off\\')` escapes all three characters.
 
 #### 1.9 Migration runner

@@ -11,6 +11,7 @@
   "dependencies": {
     "@fav/shared": "workspace:*",
     "pino": "^10.4.0",
+    "postgres": "^4.3.0",
     "typebox": "^1.4.10",
     "uuid": "^14.0.3"
   }

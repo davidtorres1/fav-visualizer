@@ -1,0 +1,44 @@
+import postgres, { type ISql, type PostgresType, type Sql } from 'postgres';
+import type { Config } from '../config.ts';
+
+const INT8_OID = 20;
+
+/** int8 as `number`, so `count(*)` and `sync_ops.id` aren't strings (TD §4.1). */
+const int8AsNumber: PostgresType<number> = {
+  to: INT8_OID,
+  from: [INT8_OID],
+  serialize: (value) => String(value),
+  parse: (raw: string) => {
+    const value = Number(raw);
+    // Fail loudly instead of rounding: ids and counts must stay exact.
+    if (!Number.isSafeInteger(value)) throw new RangeError(`int8 ${raw} doesn't fit a number`);
+    return value;
+  },
+};
+
+const types = { bigint: int8AsNumber };
+type DbTypes = { bigint: number };
+
+/** The pool: the only handle that can `begin`, `listen` and `end`. Services hold it. */
+export type DbPool = Sql<DbTypes>;
+
+/**
+ * Any handle a query can run on: the pool, a transaction or a reserved
+ * connection. Repos take this, so they work the same inside a transaction.
+ */
+export type Db = ISql<DbTypes>;
+
+export type AppName = 'fav-api' | 'fav-worker';
+
+/** One pool per process (TD §4.1). */
+export function createDb(config: Pick<Config, 'DATABASE_URL'>, appName: AppName): DbPool {
+  return postgres(config.DATABASE_URL, {
+    transform: postgres.camel,
+    types,
+    connection: {
+      application_name: appName,
+      statement_timeout: 10_000,
+      idle_in_transaction_session_timeout: 30_000,
+    },
+  });
+}

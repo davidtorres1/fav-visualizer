@@ -1,6 +1,6 @@
 ---
 Status: Draft
-Version: 0.6
+Version: 0.8
 Last updated: 2026-12-23
 Based on: "[SPEC.md](./SPEC.md) v0.4"
 ---
@@ -336,7 +336,7 @@ All queries are hand-written SQL. There's no ORM and no query builder. The SQL i
 - `transform: postgres.camel`: result columns come back camelCased (`created_at` → `createdAt`), and the `db(rows, …columns)` insert helper maps camelCase keys back to snake_case.
 - `int8` is parsed to `number`, so `count(*)` and `sync_ops.id` aren't strings. Op ids stay far below 2⁵³.
 - Per-connection settings: `statement_timeout` 10 s (the worker raises it for long jobs), `idle_in_transaction_session_timeout` 30 s, `application_name` (`fav-api` / `fav-worker`).
-- Exports `type Db = Sql`. A transaction handle is also a `Sql`, so a repo works the same inside or outside a transaction.
+- Exports `type Db = ISql`: any handle a query runs on (the pool, a transaction or a reserved connection), so a repo works the same inside or outside a transaction. `type DbPool = Sql` is the pool itself, which services use to `begin` transactions. In postgres.js v4 a transaction handle shares `ISql` with the pool but isn't a `Sql`.
 
 **Writing queries.** Every query is a tagged template on a `Db` handle:
 
@@ -733,6 +733,7 @@ These fill gaps in SPEC.md. The first nine were confirmed on 2026-12-20 (impleme
 
 ## Changelog
 
+- **0.8** (2026-12-23): `Db` is postgres.js v4's `ISql`, plus `DbPool` for the pool (§4.1, implementation plan task 1.8).
 - **0.7** (2026-12-23): Multiple sources (SPEC v0.4). New §3.2: `sources` table, placements generalized to any source, a `SourceDefinition` registry, one ingest for read-only sources, tombstones. X is the first read-only source, read by the extension from x.com (§10.10). `browser_removed` becomes `source_removed`; `page_content.origin`; X post URLs normalize to the post id.
 - **0.6** (2026-12-23): Personal use only (SPEC v0.4). Removed the `users` table and every `user_id` column; login is one password whose hash is in config (§3 "auth", §5 "Auth", §10.7). Normalized bookmark URLs and tag names are now unique across the whole database.
 - **0.5** (2026-12-20): Recorded the result of the shared-source spike in §10.9 (implementation plan task 1.2).
