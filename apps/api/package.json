@@ -9,6 +9,9 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@fav/shared": "workspace:*"
+    "@fav/shared": "workspace:*",
+    "pino": "^10.4.0",
+    "typebox": "^1.4.10",
+    "uuid": "^14.0.3"
   }
 }
