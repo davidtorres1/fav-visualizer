@@ -6,6 +6,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./schemas": "./src/schemas/index.ts",
     "./*": "./src/*.ts"
   },
   "scripts": {
@@ -14,6 +15,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "tldts": "^7.6.10"
+    "tldts": "^7.6.10",
+    "typebox": "^1.4.10"
   }
 }
