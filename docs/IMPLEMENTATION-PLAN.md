@@ -1,8 +1,8 @@
 ---
 Status: Draft
-Version: 0.3
-Last updated: 2026-12-20
-Based on: "[SPEC.md](./SPEC.md) v0.3, [TECHNICAL-DESIGN.md](./TECHNICAL-DESIGN.md) v0.5"
+Version: 0.4
+Last updated: 2026-12-23
+Based on: "[SPEC.md](./SPEC.md) v0.4, [TECHNICAL-DESIGN.md](./TECHNICAL-DESIGN.md) v0.7"
 ---
 
 # fav-visualizer — Implementation plan
@@ -32,7 +32,7 @@ This plan splits the build order of the technical design (§9) into small tasks.
 | 1.7 | API core lib: config, AppError, clock, ids, logger | 1.6 |
 | 1.8 | DB client, constraint mapping, `escapeLike` | 1.4, 1.7 |
 | 1.9 | Migration runner | 1.8 |
-| 1.10 | Migration 0001: users, sessions | 1.9 |
+| 1.10 | Migration 0001: sessions | 1.9 |
 | 1.11 | `buildApp`, error handlers, `/healthz`, server entry | 1.7, 1.8 |
 | 1.12 | Backend test harness | 1.10, 1.11 |
 | 1.13 | Auth module | 1.12 |
@@ -40,7 +40,7 @@ This plan splits the build order of the technical design (§9) into small tasks.
 | 1.15 | Web scaffold and typed API client | 1.6 |
 | 1.16 | Web login and auth guard | 1.13, 1.15 |
 | **M2** | **One-way sync** | |
-| 2.1 | Migration 0002: devices, bookmarks, placements, sync log | 0.1, 1.10 |
+| 2.1 | Migration 0002: devices, sources, bookmarks, placements, sync log | 0.1, 1.10 |
 | 2.2 | Shared schemas: devices, snapshot, events | 1.6 |
 | 2.3 | Devices module and device-token auth | 1.13, 2.1, 2.2 |
 | 2.4 | Conflict resolver (pure) | 1.2 |
@@ -52,6 +52,7 @@ This plan splits the build order of the technical design (§9) into small tasks.
 | 2.10 | Extension pairing popup | 2.3, 2.9 |
 | 2.11 | Extension snapshot builder and uploader | 2.6, 2.9 |
 | 2.12 | Extension event collector and outbox | 2.5, 2.9 |
+| 2.13 | Source registry | 2.1, 2.2 |
 | **M3** | **Find** | |
 | 3.1 | Migration 0003: search column and indexes | 2.1 |
 | 3.2 | Shared schemas: bookmarks and folders | 2.2 |
@@ -63,7 +64,7 @@ This plan splits the build order of the technical design (§9) into small tasks.
 | **M4** | **Two-way sync** | |
 | 4.1 | Migration 0004: `sync_ops`, `ws_tickets` | 2.1 |
 | 4.2 | Shared schemas: ops, acks, WebSocket | 2.2 |
-| 4.3 | Op queue service, pull and ack routes | 2.5, 4.1, 4.2 |
+| 4.3 | Op queue service, pull and ack routes | 2.5, 2.13, 4.1, 4.2 |
 | 4.4 | Trash, restore, bulk delete, empty trash | 3.4, 4.3 |
 | 4.5 | Create bookmark and edit title from the web app | 3.4, 4.3 |
 | 4.6 | Echo guard and conflict-rule wiring | 4.4, 4.5 |
@@ -85,7 +86,7 @@ This plan splits the build order of the technical design (§9) into small tasks.
 | **M6** | **Cleanup** | |
 | 6.1 | Migration 0006: `link_health`, `link_checks` | 2.1 |
 | 6.2 | Link-check classifier and flag rule (pure) | 1.5 |
-| 6.3 | Link-check scheduling, job and "check now" | 5.1, 5.2, 6.1, 6.2 |
+| 6.3 | Link-check scheduling, job and "check now" | 2.13, 5.1, 5.2, 6.1, 6.2 |
 | 6.4 | Low-value flag | 3.4 |
 | 6.5 | Cleanup queue routes | 4.4, 6.3, 6.4 |
 | 6.6 | Maintenance crons: trash purge and pruning | 4.4, 5.2, 6.1 |
@@ -106,8 +107,15 @@ This plan splits the build order of the technical design (§9) into small tasks.
 | 8.1 | Graph endpoints | 7.3 |
 | 8.2 | Web graph data transform | 8.1 |
 | 8.3 | Web graph view | 3.5, 8.2 |
+| **M9** | **X source** | |
+| 9.1 | `normalizeUrl` for X post URLs | 1.5 |
+| 9.2 | Shared schemas: X source | 2.13, 3.2 |
+| 9.3 | X source definition and sync ingest | 4.4, 5.5, 9.1, 9.2 |
+| 9.4 | Extension X reader | 2.12, 9.2 |
+| 9.5 | Extension popup: X source controls | 9.3, 9.4 |
+| 9.6 | Web: sources and X posts | 2.7, 3.6, 3.7, 9.3 |
 | **Later** | | |
-| 9.1 | Playwright end-to-end tests | 4.10 |
+| 10.1 | Playwright end-to-end tests | 4.10 |
 
 ## 2. Critical path and parallel work
 
@@ -135,6 +143,8 @@ flowchart LR
   M5 --> M6[M6 Cleanup]
   M5 --> M7[M7 Tagging]
   M7 --> M8[M8 Graph]
+  M4 --> M9[M9 X source]
+  M5 --> M9
 ```
 
 ## 3. Tasks
@@ -236,12 +246,12 @@ flowchart LR
   - two runners started at once apply each file exactly once;
   - a failing file rolls back and leaves no row in `schema_migrations`.
 
-#### 1.10 Migration 0001: users, sessions
+#### 1.10 Migration 0001: sessions
 - **Objective:** The first schema migration.
 - **Files affected:** `apps/api/src/db/migrations/0001_init.sql`.
 - **Dependencies:** 1.9
-- **Expected outcome:** `create extension if not exists pg_trgm`; `users` and `sessions` from TD §4, with named constraints (`users_email_uq`, …).
-- **Verification criteria:** `pnpm db:migrate` on an empty DB succeeds. As `fav_app`, `insert into users` works and `drop table users` is refused.
+- **Expected outcome:** `create extension if not exists pg_trgm`; `sessions` from TD §4, with named constraints (`sessions_pk`, …). There is no `users` table (TD v0.6).
+- **Verification criteria:** `pnpm db:migrate` on an empty DB succeeds. As `fav_app`, `insert into sessions` works and `drop table sessions` is refused.
 
 #### 1.11 `buildApp`, error handlers, `/healthz`, server entry
 - **Objective:** The Fastify app factory and the cross-cutting plugins.
@@ -264,20 +274,20 @@ flowchart LR
   - Global setup creates `fav_test_template` and runs migrations into it, once per run.
   - `createTestDb()` runs `CREATE DATABASE … TEMPLATE fav_test_template` with a unique name and drops it after the file.
   - `buildTestApp(overrides)` returns an app wired to the test DB with a fake `Clock` (and later fake `LlmClient`, `HttpFetcher`, `Notifier`).
-  - `seed.ts` has small factories (`createUser`, later `createDevice`, `createBookmark`).
+  - `seed.ts` has small factories, each added with the table it fills (`createSession` now, later `createDevice`, `createBookmark`).
 - **Verification criteria:** Two test files that insert the same unique row both pass when run in parallel. A full `pnpm --filter @fav/api test` run leaves no `fav_test_*` databases behind.
 
 #### 1.13 Auth module
-- **Objective:** Single-user web login with a session cookie (TD §3 "auth", §5 "Auth").
-- **Files affected:** `apps/api/src/modules/auth/{routes.ts,service.ts,repo.ts}`, `apps/api/src/plugins/auth.ts`, `apps/api/scripts/user-create.ts`, `packages/shared/src/schemas/api/auth.ts`, tests.
+- **Objective:** Password-only web login with a session cookie; no user accounts (TD §3 "auth", §5 "Auth").
+- **Files affected:** `apps/api/src/modules/auth/{routes.ts,service.ts,repo.ts}`, `apps/api/src/plugins/auth.ts`, `apps/api/src/config.ts` (`APP_PASSWORD_HASH`), `apps/api/scripts/password-hash.ts`, `.env.example`, `packages/shared/src/schemas/api/auth.ts`, tests.
 - **Dependencies:** 1.12
 - **Expected outcome:**
-  - `POST /v1/auth/login` checks the `argon2` hash, creates a session (random 32-byte value; only its sha256 stored), and sets an `httpOnly`, `Secure`, `SameSite=Lax` cookie. Rate-limited with `@fastify/rate-limit`.
+  - `POST /v1/auth/login` takes `{ password }`, checks it against `config.APP_PASSWORD_HASH` with `argon2`, creates a session (random 32-byte value; only its sha256 stored), and sets an `httpOnly`, `Secure`, `SameSite=Lax` cookie. Rate-limited with `@fastify/rate-limit`.
   - `POST /v1/auth/logout` deletes the session.
-  - `GET /v1/auth/me` returns `{ user: { id, email } }`.
-  - The auth plugin adds `requireUser` (cookie) as a route option. It sets `request.userId`. Device bearer auth is added in 2.3.
-  - `pnpm --filter @fav/api user:create` asks for email and password and inserts the user.
-- **Verification criteria:** Tests: login success sets the cookie and `/me` works with it; wrong password and unknown email both → `401 INVALID_CREDENTIALS` with the same body; an expired session → `401 UNAUTHENTICATED`; logout makes the cookie stop working; the DB never contains the raw session value or the plain password; the 11th quick login attempt → `429 RATE_LIMITED` with `Retry-After`.
+  - `GET /v1/auth/me` returns `204` with a valid session.
+  - The auth plugin adds `requireSession` (cookie) as a route option. Device bearer auth is added in 2.3.
+  - `pnpm --filter @fav/api password:hash` reads a password without echoing it and prints the argon2 hash to put in `.env`.
+- **Verification criteria:** Tests: login success sets the cookie and `/me` works with it; a wrong password → `401 INVALID_CREDENTIALS`; a missing `APP_PASSWORD_HASH` fails `loadConfig`; an expired session → `401 UNAUTHENTICATED`; logout makes the cookie stop working; the DB never contains the raw session value or the plain password; the 11th quick login attempt → `429 RATE_LIMITED` with `Retry-After`.
 
 #### 1.14 CI pipeline
 - **Objective:** Run the TD §8 "CI" pipeline on every push.
@@ -302,20 +312,20 @@ flowchart LR
 - **Files affected:** `apps/web/src/features/auth/{LoginPage.tsx,useMe.ts,RequireAuth.tsx}`, `apps/web/src/router.tsx`, tests.
 - **Dependencies:** 1.13, 1.15
 - **Expected outcome:** Visiting a protected route without a session redirects to `/login` and back after login. Logout clears the cache and returns to `/login`. The form validates with the shared schema (`Value.Errors`) before sending.
-- **Verification criteria:** Feature tests: wrong credentials show the server message; a successful login lands on the originally requested route; a `401` on any later query redirects to `/login`. Manual: log in against the real API created with `user:create`.
+- **Verification criteria:** Feature tests: wrong credentials show the server message; a successful login lands on the originally requested route; a `401` on any later query redirects to `/login`. Manual: log in against the real API with the password whose hash is in `.env`.
 
-**M1 exit check:** From a clean clone: `docker compose up -d db`, `pnpm install`, `pnpm db:migrate`, `pnpm --filter @fav/api user:create`, `pnpm dev`, log in through the web app, see an empty authenticated page. CI is green.
+**M1 exit check:** From a clean clone: `docker compose up -d db`, `pnpm install`, `pnpm db:migrate`, set `APP_PASSWORD_HASH` in `.env` from `pnpm --filter @fav/api password:hash`, `pnpm dev`, log in through the web app, see an empty authenticated page. CI is green.
 
 ---
 
 ### M2 — One-way sync
 
-#### 2.1 Migration 0002: devices, bookmarks, placements, sync log
+#### 2.1 Migration 0002: devices, sources, bookmarks, placements, sync log
 - **Objective:** All tables one-way sync needs, as in TD §4.
 - **Files affected:** `apps/api/src/db/migrations/0002_sync.sql`.
 - **Dependencies:** 0.1, 1.10
-- **Expected outcome:** `devices`, `pairing_codes`, `bookmarks` (all columns from TD §4 except `search`, which comes in 3.1; includes `title_updated_at`; `tagging_status` defaults to `pending`), `placements`, `sync_events` and `sync_snapshot_nodes`. All constraints are named; CHECK constraints cover every enum-like column and `status = 'trashed'` ⇔ `trashed_at is not null`; indexes as in TD §4.
-- **Verification criteria:** Repo-level test inserts: a duplicate `(user_id, normalized_url)` hits `bookmarks_user_url_uq`; `status='trashed'` without `trashed_at` hits the CHECK; deleting a device cascades to its placements; deleting a user cascades to everything.
+- **Expected outcome:** `devices`, `pairing_codes`, `sources`, `bookmarks` (all columns from TD §4 except `search`, which comes in 3.1; includes `title_updated_at`; `tagging_status` defaults to `pending`; `trash_reason` includes `source_removed`), `placements` (per source, with `external_id` and `metadata`, as in TD §4), `sync_events` and `sync_snapshot_nodes`. All constraints are named; CHECK constraints cover every enum-like column and `status = 'trashed'` ⇔ `trashed_at is not null`; indexes as in TD §4.
+- **Verification criteria:** Repo-level test inserts: a duplicate `normalized_url` hits `bookmarks_url_uq`; `status='trashed'` without `trashed_at` hits the CHECK; a `browser` source without `device_id` hits the CHECK; deleting a device cascades to its source and that source's placements.
 
 #### 2.2 Shared schemas: devices, snapshot, events
 - **Objective:** TypeBox schemas for the Devices and Sync endpoints in TD §5 (everything except ops).
@@ -330,11 +340,11 @@ flowchart LR
 - **Dependencies:** 1.13, 2.1, 2.2
 - **Expected outcome:**
   - `POST /v1/devices/pairing-codes` returns an `ABCD-1234` code (unambiguous alphabet), stored hashed, valid 10 minutes, single use.
-  - `POST /v1/devices/pair` (no auth, rate-limited) exchanges it for a 32-byte token, stored as sha256, and creates the device.
+  - `POST /v1/devices/pair` (no auth, rate-limited) exchanges it for a 32-byte token, stored as sha256, and creates the device and its browser source in one transaction.
   - `GET`, `PATCH` (rename), `DELETE` (sets `revoked_at`; full cleanup lands in 4.7).
-  - `requireDevice` reads `Authorization: Bearer`, sets `request.userId` and `request.deviceId`, updates `last_seen_at` (throttled to once a minute), and answers `401 DEVICE_REVOKED` for a revoked device.
+  - `requireDevice` reads `Authorization: Bearer`, sets `request.deviceId`, updates `last_seen_at` (throttled to once a minute), and answers `401 DEVICE_REVOKED` for a revoked device.
   - `pendingOps` in `Device` is `0` until 4.7.
-- **Verification criteria:** Tests: pair with a valid code → token works on a device route; the same code again → `400 PAIRING_CODE_INVALID`; an expired code (fake clock + 11 min) → same; a revoked device's token → `401 DEVICE_REVOKED`; a web session can't call a device route and a device token can't call a web route; another user's device id → `404`; responses never include `tokenHash`.
+- **Verification criteria:** Tests: pair with a valid code → token works on a device route and one `browser` source exists for the device; the same code again → `400 PAIRING_CODE_INVALID`; an expired code (fake clock + 11 min) → same; a revoked device's token → `401 DEVICE_REVOKED`; a web session can't call a device route and a device token can't call a web route; an unknown device id → `404`; responses never include `tokenHash`.
 
 #### 2.4 Conflict resolver (pure)
 - **Objective:** The rules of TD §3.1 as pure functions, so the sync service only executes their decisions.
@@ -351,14 +361,13 @@ flowchart LR
   - The whole batch runs in one transaction under `withTxRetry`. Event ids already in `sync_events` are counted as duplicates and skipped.
   - `created` → normalize the URL, upsert the `bookmark` (first-seen URL and title are kept as canonical), insert the placement.
   - `changed` → update the placement's URL/title; a URL change moves the placement to another bookmark, and the old bookmark goes to the trash if it has no placement left.
-  - `moved` → update `parent_node_id` / `folder_path`.
-  - `removed` → delete the placement; with no placement left anywhere, trash the bookmark with `browser_removed` (rule 3).
+  - `moved` → update `parent_external_id` / `folder_path`.
+  - `removed` → delete the placement; with no placement left in any source, trash the bookmark with `source_removed` (rule 3).
   - Rules 1 and 2 via the resolver. Events with an invalid URL (`javascript:`, …) are accepted and ignored.
 - **Verification criteria:** Integration tests via `app.inject()`:
   - **Scenario 7:** the same batch twice → second response is all `duplicates`, DB unchanged.
-  - **Scenario 5:** removing the only placement → bookmark `trashed`, `trash_reason = browser_removed`.
+  - **Scenario 5:** removing the only placement → bookmark `trashed`, `trash_reason = source_removed`.
   - Two `created` events for `http://www.x.com/a/?utm_source=1` and `https://x.com/a` → one bookmark, two placements.
-  - Another user's device can't touch this user's rows.
 
 #### 2.6 Snapshot ingest and reconcile
 - **Objective:** `POST /v1/sync/snapshot`: multi-part full snapshot, reconciled against the device's placements on the last part.
@@ -366,7 +375,7 @@ flowchart LR
 - **Dependencies:** 2.5
 - **Expected outcome:** Parts are staged in `sync_snapshot_nodes` per `(device_id, snapshot_id)`; parts before the last return `202 { received }`. The last part runs one transaction that diffs staged nodes against current placements: new nodes are created, changed ones updated, missing ones removed (with rule 3), and the counts are returned. Bulk inserts are batched under the 65,535-parameter limit. `appFolderNodeId` is saved on the device. The last part deletes its staging rows; a new snapshot from the same device deletes that device's older staging rows, and the daily prune (6.6) catches the rest.
 - **Verification criteria:**
-  - **Scenario 1:** two devices snapshot overlapping bookmarks → shared URLs are one bookmark with two `deviceIds`.
+  - **Scenario 1:** two devices snapshot overlapping bookmarks → shared URLs are one bookmark with two `sourceIds`.
   - A second snapshot with one node removed and one retitled → `{ created: 0, updated: 1, removed: 1 }`.
   - A 5,000-node snapshot in 3 parts succeeds within the 10 s statement timeout.
   - Sending the last part twice doesn't double-apply.
@@ -413,6 +422,13 @@ flowchart LR
 - **Expected outcome:** Each Chrome event becomes a `SyncEvent` with a fresh `eventId` and `occurredAt`, written to the outbox before anything is sent. Removing a folder becomes one `removed` event per URL inside it (from the `removeInfo.node` subtree); moving a folder becomes one `moved` event per URL with the new `folderPath`. The outbox flushes in batches of ≤ 500 right away and on each alarm, and drops events only after a `2xx`.
 - **Verification criteria:** Tests: removing a folder with 3 bookmarks → 3 `removed` events; a flush that fails keeps the events, and they're sent once on the next alarm; events survive a simulated service-worker restart; batches never exceed 500.
 
+#### 2.13 Source registry
+- **Objective:** The strategy seam for sources (TD §3.2), with the `browser` definition.
+- **Files affected:** `packages/shared/src/schemas/sources/kinds.ts` (`SourceKind`, only `browser` for now), `apps/api/src/modules/sources/{registry.ts,browser.ts}`, tests.
+- **Dependencies:** 2.1, 2.2
+- **Expected outcome:** `SourceDefinition` and `sourceDefinitions` as in TD §3.2. The `browser` definition allows every write and runs link-check. Helpers for the core: `canWrite(kind, action)` and `ownerOfUrl(normalizedKey)`.
+- **Verification criteria:** Unit tests: `canWrite('browser', 'remove')` is true; `ownerOfUrl` returns nothing for an ordinary URL. A `@ts-expect-error` test shows a kind without a definition doesn't compile.
+
 **M2 exit check:** Pair Chrome and Brave (or two Chrome profiles) to the dev API. Bookmarks from both appear in `bookmarks`/`placements` (checked with `psql`), duplicates merged. Adding, renaming, moving and deleting a bookmark in a browser shows up in the DB within a minute.
 
 ---
@@ -430,42 +446,42 @@ flowchart LR
 - **Objective:** `BookmarkSummary`, `BookmarkDetail`, list query and folder tree schemas from TD §5.
 - **Files affected:** `packages/shared/src/schemas/api/bookmarks.ts`, `packages/shared/src/schemas/api/folders.ts`, tests.
 - **Dependencies:** 2.2
-- **Expected outcome:** All fields from TD §5, with optional ones optional so later milestones (content, health, tags) fill them in without breaking changes. `BookmarkListQuery` with `q, tag[], domain, deviceId, folder, status, flag, sort, cursor, limit`. `FolderNode` is recursive.
+- **Expected outcome:** All fields from TD §5, with optional ones optional so later milestones (content, health, tags) fill them in without breaking changes. `BookmarkListQuery` with `q, tag[], domain, sourceId, folder, status, flag, sort, cursor, limit`. `FolderNode` is recursive.
 - **Verification criteria:** Valid/invalid examples; `sort=foo` is rejected; `tag` given once still parses as an array (coercion).
 
 #### 3.3 Bookmark search repo
 - **Objective:** The search query with filters, ranking and cursor pagination (TD §4.1 rule 3, §5 "Search").
 - **Files affected:** `apps/api/src/modules/bookmarks/repo.ts`, `apps/api/src/modules/bookmarks/cursor.ts`, tests.
 - **Dependencies:** 3.1, 3.2
-- **Expected outcome:** One `search(userId, filters, page)` built from fragments. `q` matches `title % q OR normalized_url % q OR search @@ websearch_to_tsquery(q)` and ranks by a weighted sum of `similarity()` and `ts_rank()`. Filters: domain, device (via placements), folder path prefix, status. Sorts from a fixed map. Opaque cursor encodes the sort key + id. `limit + 1` to compute `nextCursor`.
-- **Verification criteria:** Repo tests on seeded rows: a typo (`kubernets`) finds "Kubernetes"; a word in the domain matches; every filter narrows correctly and filters combine; paging through 120 rows with `limit=50` returns each row exactly once, for every sort; `q` containing `%`, `'` and `&` doesn't error; another user's rows never appear.
+- **Expected outcome:** One `search(filters, page)` built from fragments. `q` matches `title % q OR normalized_url % q OR search @@ websearch_to_tsquery(q)` and ranks by a weighted sum of `similarity()` and `ts_rank()`. Filters: domain, source (via placements), folder path prefix, status. Sorts from a fixed map. Opaque cursor encodes the sort key + id. `limit + 1` to compute `nextCursor`.
+- **Verification criteria:** Repo tests on seeded rows: a typo (`kubernets`) finds "Kubernetes"; a word in the domain matches; every filter narrows correctly and filters combine; paging through 120 rows with `limit=50` returns each row exactly once, for every sort; `q` containing `%`, `'` and `&` doesn't error.
 
 #### 3.4 Bookmark read routes and folder tree
 - **Objective:** `GET /v1/bookmarks`, `GET /v1/bookmarks/:id`, `GET /v1/folders`.
 - **Files affected:** `apps/api/src/modules/bookmarks/{routes.ts,service.ts}`, `apps/api/src/modules/bookmarks/folders.ts`, tests.
 - **Dependencies:** 3.3
-- **Expected outcome:** The service maps rows to `BookmarkSummary` / `BookmarkDetail` (with `deviceIds` and `placements`). The folder tree is built per device from placements' `folder_path`.
-- **Verification criteria:** Integration tests: list returns the schema shape; detail of another user's bookmark → `404`; `limit=500` → `400`; the folder tree for a seeded device matches the expected nesting.
+- **Expected outcome:** The service maps rows to `BookmarkSummary` / `BookmarkDetail` (with `sourceIds` and `placements`). The folder tree is built per browser source from placements' `folder_path`.
+- **Verification criteria:** Integration tests: list returns the schema shape; detail of an unknown id → `404`; `limit=500` → `400`; the folder tree for a seeded browser source matches the expected nesting.
 
 #### 3.5 Web app shell and search list
 - **Objective:** The main screen: layout, navigation and fast search (spec's main use case).
 - **Files affected:** `apps/web/src/features/search/{SearchPage.tsx,SearchBox.tsx,BookmarkList.tsx,useBookmarks.ts}`, `apps/web/src/components/{AppShell.tsx,…}`, `apps/web/src/router.tsx`, tests.
 - **Dependencies:** 1.16, 3.4
-- **Expected outcome:** App shell with nav (Search, Cards, Graph, Cleanup, Trash, Tags, Devices; unbuilt ones hidden). Search input debounced ~150 ms, URL query string holds the search state, infinite scroll with `nextCursor`, rows with favicon placeholder, title, domain and browsers. Empty and no-results states. Keyboard: `/` focuses search, arrows move, `Enter` opens the URL.
+- **Expected outcome:** App shell with nav (Search, Cards, Graph, Cleanup, Trash, Tags, Devices; unbuilt ones hidden). Search input debounced ~150 ms, URL query string holds the search state, infinite scroll with `nextCursor`, rows with favicon placeholder, title, domain and sources. Empty and no-results states. Keyboard: `/` focuses search, arrows move, `Enter` opens the URL.
 - **Verification criteria:** Feature tests: typing fires one request after the debounce; the empty state shows with no bookmarks; scrolling loads page 2; reloading with `?q=react` restores the search.
 
 #### 3.6 Web filters and folder tree
-- **Objective:** Filter by domain, browser, folder and status.
+- **Objective:** Filter by domain, source, folder and status.
 - **Files affected:** `apps/web/src/features/search/{Filters.tsx,FolderTree.tsx}`, tests.
 - **Dependencies:** 3.5
-- **Expected outcome:** A sidebar folder tree per device (from `GET /v1/folders`); clicking a folder filters the list. Domain and device filters as chips. All filters live in the URL.
+- **Expected outcome:** A sidebar folder tree per browser (from `GET /v1/folders`); clicking a folder filters the list. Domain and source filters as chips. All filters live in the URL.
 - **Verification criteria:** Feature tests: selecting a folder sends `folder=` and highlights the node; clearing filters resets the URL; filters combine with `q`.
 
 #### 3.7 Web bookmark detail panel
 - **Objective:** A side panel with everything known about a bookmark.
 - **Files affected:** `apps/web/src/features/bookmark/{BookmarkPanel.tsx,useBookmark.ts}`, tests.
 - **Dependencies:** 3.5
-- **Expected outcome:** Opens from a list row (URL param `?id=`). Shows URL, title, domain, created date and placements (browser + folder path). Later milestones add actions (delete, tags, low value, health) to this panel.
+- **Expected outcome:** Opens from a list row (URL param `?id=`). Shows URL, title, domain, created date and placements (each source, with the folder path for browsers). Later milestones add actions (delete, tags, low value, health) to this panel.
 - **Verification criteria:** Feature tests: opening a row shows its placements; a `404` shows "not found" instead of crashing; closing the panel removes `id` from the URL.
 
 **M3 exit check:** With real synced bookmarks, find a bookmark by a misspelt word from its title in under a few seconds; filter by a browser folder; open its detail and its URL.
@@ -493,9 +509,10 @@ flowchart LR
 - **Files affected:** `apps/api/src/modules/sync/{ops-service.ts,ops-repo.ts,routes.ts}`, tests.
 - **Dependencies:** 2.5, 4.1, 4.2
 - **Expected outcome:**
-  - `enqueueRemoveOps(tx, userId, bookmarkIds)` → one `remove` per placement on each non-revoked device.
-  - `enqueueCreateOps(tx, userId, bookmarkId, { parentNodeIdByDevice? })` → one `create` per non-revoked device.
-  - `enqueueUpdateOps(tx, userId, bookmarkId, title)` → one `update` per placement.
+  - `enqueueRemoveOps(tx, bookmarkIds)` → one `remove` per placement on each non-revoked device.
+  - `enqueueCreateOps(tx, bookmarkId, { parentNodeIdByDevice? })` → one `create` per non-revoked device.
+  - `enqueueUpdateOps(tx, bookmarkId, title)` → one `update` per placement.
+  - Ops only go to placements whose source allows the action (`canWrite`, 2.13), so read-only sources never get any.
   - `GET /v1/sync/ops?after=&limit=` returns the device's pending ops after the cursor, with `hasMore`.
   - `POST /v1/sync/ops/ack` sets status and `acked_at`, only for the device's own ops (others are ignored and logged). An `applied` `create` ack with `nodeId` creates the placement right away.
 - **Verification criteria:** Tests: ops are returned in `id` order and the cursor pages correctly; device A can't ack device B's op (B's op stays pending); acking the same result twice is a no-op; an applied `create` ack creates exactly one placement.
@@ -537,7 +554,7 @@ flowchart LR
 - **Objective:** Finish revoke semantics (TD §3.1, §10.4) and fill `Device.pendingOps`.
 - **Files affected:** `apps/api/src/modules/devices/{service.ts,repo.ts}`, `apps/api/src/modules/sync/ops-service.ts`, tests.
 - **Dependencies:** 2.3, 4.3
-- **Expected outcome:** Revoke, in one transaction: sets `revoked_at`, deletes the device's placements and pending ops. Bookmarks left with no placement stay active (unlike rule 3, revoking isn't a delete). `GET /v1/devices` returns real `pendingOps` and failed-op counts.
+- **Expected outcome:** Revoke, in one transaction: sets `revoked_at`, deletes the device's browser source with its placements, and its pending ops. Bookmarks left with no placement stay active (unlike rule 3, revoking isn't a delete). `GET /v1/devices` returns real `pendingOps` and failed-op counts.
 - **Verification criteria:** **Scenario 8:** revoke mid-sync → the next call returns `401 DEVICE_REVOKED`; its placements and ops are gone; its bookmarks are still `active`.
 
 #### 4.8 Realtime hub
@@ -546,9 +563,9 @@ flowchart LR
 - **Dependencies:** 4.2, 4.3
 - **Expected outcome:**
   - `POST /v1/ws-ticket` (web or device auth) → a single-use ticket valid 30 s, stored hashed in `ws_tickets`. Redeeming sets `used_at` atomically (`update … where used_at is null and expires_at > now() returning …`).
-  - `GET /v1/ws?ticket=` upgrades, binds the socket to the user (and device), answers `ping`, closes on invalid messages.
-  - `Notifier.notify(tx, event)` runs `pg_notify('fav_events', …)` inside the writing transaction. The hub `listen`s and forwards `ops_available` to the target devices and `bookmarks_changed` / `devices_changed` to the user's web sockets.
-- **Verification criteria:** Tests with a real socket: a used or expired ticket is refused; two concurrent redeems of one ticket let only one through; deleting a bookmark sends `ops_available` to each device and `bookmarks_changed` to the web socket; a rolled-back transaction sends nothing; another user's socket gets nothing.
+  - `GET /v1/ws?ticket=` upgrades, binds the socket to its web session or device, answers `ping`, closes on invalid messages.
+  - `Notifier.notify(tx, event)` runs `pg_notify('fav_events', …)` inside the writing transaction. The hub `listen`s and forwards `ops_available` to the target devices and `bookmarks_changed` / `devices_changed` to the web sockets.
+- **Verification criteria:** Tests with a real socket: a used or expired ticket is refused; two concurrent redeems of one ticket let only one through; deleting a bookmark sends `ops_available` to each device and `bookmarks_changed` to the web socket; a rolled-back transaction sends nothing; a device with no new ops gets no `ops_available`.
 
 #### 4.9 Extension op applier
 - **Objective:** Apply ops to the browser and ack them (TD §3.1, §7 "Extension").
@@ -613,7 +630,7 @@ flowchart LR
 - **Objective:** Content storage and full-text search over the excerpt.
 - **Files affected:** `apps/api/src/db/migrations/0005_page_content.sql`.
 - **Dependencies:** 3.1
-- **Expected outcome:** `page_content` from TD §4. The search trigger function now adds the excerpt (weight `C`), and a trigger on `page_content` insert/update refreshes the bookmark's `search`.
+- **Expected outcome:** `page_content` from TD §4, including `origin`. The search trigger function now adds the excerpt (weight `C`), and a trigger on `page_content` insert/update refreshes the bookmark's `search`.
 - **Verification criteria:** Inserting `page_content` for a bookmark makes it match a word that's only in the excerpt.
 
 #### 5.4 HTML extraction (pure)
@@ -627,8 +644,8 @@ flowchart LR
 - **Objective:** Fetch content for every bookmark and keep it stored (TD §3 "content").
 - **Files affected:** `apps/api/src/modules/content/{jobs.ts,service.ts,repo.ts}`, `apps/api/src/modules/bookmarks/service.ts` and `apps/api/src/modules/sync/service.ts` (enqueue on new bookmark), `apps/api/scripts/content-backfill.ts`, tests.
 - **Dependencies:** 2.5, 4.5, 5.1, 5.2, 5.3, 5.4
-- **Expected outcome:** New bookmarks (sync or web app) enqueue `content.fetch` in the same transaction. The job fetches via `HttpFetcher`, extracts, upserts `page_content`, and on a blocked or failed fetch stores the fallback (title + URL + folder path) with `blocked`/`fetch_error`. A backfill script enqueues bookmarks with no `page_content`, rate-limited per host.
-- **Verification criteria:** Job tests with a fake fetcher: success stores all fields; a blocked page stores the fallback with `blocked = true`; a DNS failure records `fetch_error` and doesn't throw; running the job twice gives the same row.
+- **Expected outcome:** New bookmarks (sync or web app) enqueue `content.fetch` in the same transaction. The job fetches via `HttpFetcher`, extracts, upserts `page_content`, and on a blocked or failed fetch stores the fallback (title + URL + folder path) with `blocked`/`fetch_error`. Rows with `origin = 'source'` (content sent by the source, like X post text) are never fetched or overwritten. A backfill script enqueues bookmarks with no `page_content`, rate-limited per host.
+- **Verification criteria:** Job tests with a fake fetcher: success stores all fields; a blocked page stores the fallback with `blocked = true`; a DNS failure records `fetch_error` and doesn't throw; running the job twice gives the same row; a row with `origin = 'source'` is left untouched.
 
 #### 5.6 Content in API responses
 - **Objective:** Fill `faviconUrl`, `imageUrl`, `description` in summaries and `content` in details.
@@ -668,8 +685,8 @@ flowchart LR
 - **Objective:** Check every bookmark about weekly, spread out and rate-limited (spec "Link check cadence").
 - **Files affected:** `apps/api/src/modules/linkcheck/{service.ts,repo.ts,jobs.ts,routes.ts}`, `apps/api/src/modules/sync/service.ts` and `bookmarks/service.ts` (create `link_health` for new bookmarks), `apps/api/src/jobs/queues.ts`, tests.
 - **Dependencies:** 5.1, 5.2, 6.1, 6.2
-- **Expected outcome:** A cron every 10 min selects due, active bookmarks and enqueues `linkcheck.check` with a per-host singleton/throttle. The job fetches (HEAD, falling back to GET), classifies, applies the flag rule, writes a `link_checks` row and sets `next_check_at = now + 7 days`. `POST /v1/bookmarks/check` enqueues the given ids right away. Outcome changes reset `dismissed_at` when the flag reason changes.
-- **Verification criteria:** Tests: the due scan picks only due, active bookmarks; three failing runs with the fake clock advanced 7 days each → flagged `dead`; `check now` enqueues regardless of `next_check_at`; two bookmarks on one host aren't checked concurrently.
+- **Expected outcome:** A cron every 10 min selects due, active bookmarks, skipping URLs owned by a source with `linkCheck: false` (`ownerOfUrl`, 2.13), and enqueues `linkcheck.check` with a per-host singleton/throttle. The job fetches (HEAD, falling back to GET), classifies, applies the flag rule, writes a `link_checks` row and sets `next_check_at = now + 7 days`. `POST /v1/bookmarks/check` enqueues the given ids right away. Outcome changes reset `dismissed_at` when the flag reason changes.
+- **Verification criteria:** Tests: the due scan picks only due, active bookmarks; three failing runs with the fake clock advanced 7 days each → flagged `dead`; `check now` enqueues regardless of `next_check_at`; two bookmarks on one host aren't checked concurrently; a URL owned by a source with `linkCheck: false` is never scheduled (tested with a stub definition).
 
 #### 6.4 Low-value flag
 - **Objective:** The manual "no longer interested" flag (spec "Dead / low-value detection").
@@ -689,8 +706,8 @@ flowchart LR
 - **Objective:** The daily housekeeping jobs (TD §3 "jobs").
 - **Files affected:** `apps/api/src/jobs/maintenance.ts`, `apps/api/src/jobs/queues.ts`, tests.
 - **Dependencies:** 4.4, 5.2, 6.1
-- **Expected outcome:** Daily: hard-delete bookmarks trashed > 30 days ago; delete `sync_events` > 30 days; delete acked `sync_ops` > 30 days; delete `link_checks` > 90 days; delete `sync_snapshot_nodes` rows > 1 day old; delete expired `ws_tickets`. Each runs in batches so it never holds long locks.
-- **Verification criteria:** Job tests with the fake clock: a 31-day-old trashed bookmark is gone with its placements, content and health rows; a 29-day-old one stays; pending ops are never pruned.
+- **Expected outcome:** Daily: hard-delete bookmarks trashed > 30 days ago, after turning read-only sources' placements into tombstones (TD §3.2); delete `sync_events` > 30 days; delete acked `sync_ops` > 30 days; delete `link_checks` > 90 days; delete `sync_snapshot_nodes` rows > 1 day old; delete expired `ws_tickets`. Each runs in batches so it never holds long locks.
+- **Verification criteria:** Job tests with the fake clock: a 31-day-old trashed bookmark is gone with its placements, content and health rows; a 29-day-old one stays; pending ops are never pruned; a purged bookmark's read-only placement stays with `bookmark_id = null`.
 
 #### 6.7 Web cleanup queue and health badges
 - **Objective:** The Cleanup review screen and health info elsewhere.
@@ -716,8 +733,8 @@ flowchart LR
 - **Objective:** `tags`, `tag_aliases`, `bookmark_tags`, `bookmark_tag_exclusions` (TD §4).
 - **Files affected:** `apps/api/src/db/migrations/0007_tags.sql`.
 - **Dependencies:** 2.1
-- **Expected outcome:** Tables with named constraints (`tags_user_name_uq`, …) and CHECKs on `created_by`/`source`.
-- **Verification criteria:** Migration applies; duplicate tag name per user hits `tags_user_name_uq`; deleting a tag cascades to `bookmark_tags` and aliases.
+- **Expected outcome:** Tables with named constraints (`tags_name_uq`, …) and CHECKs on `created_by`/`source`.
+- **Verification criteria:** Migration applies; a duplicate tag name hits `tags_name_uq`; deleting a tag cascades to `bookmark_tags` and aliases.
 
 #### 7.3 Tags module
 - **Objective:** Manual tag control (spec "Tag editing", TD §3 "tags", §5 "Tags").
@@ -820,11 +837,66 @@ flowchart LR
 
 **M8 exit check:** Open the graph, recognize topic clusters, click one and open a bookmark from it.
 
+### M9 — X source
+
+Only needs M4 and M5, so it can be scheduled before M6–M8 if X matters sooner.
+
+#### 9.1 `normalizeUrl` for X post URLs
+- **Objective:** The same post merges wherever it was saved (TD §3 "Shared").
+- **Files affected:** `packages/shared/src/url/normalize-url.ts`, its tests.
+- **Dependencies:** 1.5
+- **Expected outcome:** `x.com`, `twitter.com` and `mobile.twitter.com` URLs (with or without `www.`) shaped `/<handle>/status/<id>`, also with `/photo/<n>`, `/video/<n>` or query params, → `x.com/i/status/<id>`. Other X URLs (profiles, search) follow the normal rules.
+- **Verification criteria:** Table cases: `https://twitter.com/jack/status/20`, `https://x.com/jack/status/20?s=20` and `https://mobile.twitter.com/someone/status/20/photo/1` all → `x.com/i/status/20`; `https://x.com/jack` is untouched by the new rule.
+
+#### 9.2 Shared schemas: X source
+- **Objective:** The X kind's schemas (TD §3.2, §5 "Sources").
+- **Files affected:** `packages/shared/src/schemas/sources/{kinds.ts,x.ts,sync.ts}`, `packages/shared/src/schemas/api/{sources.ts,bookmarks.ts}`, tests.
+- **Dependencies:** 2.13, 3.2
+- **Expected outcome:** `SourceKind` gains `x`. `XPost`, the `SourceSyncBatch` union (discriminated by `kind`), `SourceSyncResponse`, the `x` member of `Placement`, and `Source` with `accountHandle` and `lastFullSyncAt`.
+- **Verification criteria:** Valid/invalid example per schema; a batch of 201 posts, a 25,001-char text and a batch with `kind: 'browser'` are rejected.
+
+#### 9.3 X source definition and sync ingest
+- **Objective:** `POST /v1/sources/sync` and the `x` definition (TD §3.2).
+- **Files affected:** `apps/api/src/modules/sources/{x.ts,routes.ts,service.ts,repo.ts}`, `apps/api/src/jobs/maintenance.ts` (tombstones), tests.
+- **Dependencies:** 4.4, 5.5, 9.1, 9.2
+- **Expected outcome:**
+  - The `x` definition: no writes, owns `x.com/i/status/…`, `linkCheck: false`. `toPlacement` builds the title (`@handle: ` plus the first ~100 chars of text), the metadata and the content (text as the excerpt, the first photo as the image, site name "X").
+  - The ingest from TD §3.2: upsert the source by account; stamp placements with `runId`; new placements create or restore bookmarks; `page_content` with `origin = 'source'`; enqueue a tagging drain (7.7; if M7 isn't built yet, the bookmarks wait as `pending` and the first drain picks them up); complete-run reconcile; tombstones kept by the trash purge.
+  - `GET /v1/sources` and `DELETE /v1/sources/:id`.
+- **Verification criteria:** Integration tests for TD §8 scenarios 10–13. The same batch twice changes nothing. A device token is required (a web session → `401`). Deleting or retitling an X-only bookmark in the app enqueues no ops.
+
+#### 9.4 Extension X reader
+- **Objective:** Read my X bookmarks from x.com (TD §3.2 "The X reader").
+- **Files affected:** `apps/extension/wxt.config.ts` (`optional_host_permissions`, `scripting`), `apps/extension/src/sources/{reader.ts,registry.ts}`, `apps/extension/src/sources/x/{reader.ts,page-capture.ts,parse-timeline.ts,runner.ts}`, `apps/extension/test/fixtures/x/*.json`, tests.
+- **Dependencies:** 2.12, 9.2
+- **Expected outcome:**
+  - The `SourceReader` interface and a registry holding the `x` reader.
+  - Page capture: a main-world script, registered only while a run is active, forwards the bookmarks timeline responses to the content script and on to the background.
+  - `parseTimeline(json)` → `{ posts: XPost[], end: boolean }`, each post validated against `XPost`; unknown entries are ignored.
+  - The runner opens the bookmarks tab inactive, scrolls steadily, applies the stop rules, closes the tab and returns `{ complete, items, reason }`. Posts go to the outbox in batches of ≤ 200.
+- **Verification criteria:** Fixture tests: a recorded response gives the expected posts (full text of a long post, expanded links, media); a quoted post isn't counted as a bookmark; a response with an unknown shape gives zero posts and a "format not recognized" result. Runner tests with fake pages: *Sync X* stops after two responses with no new post; *Full X sync* sends `reachedEnd` only when X returns no more posts; a closed tab or a login redirect → incomplete, and `reachedEnd` is never sent.
+
+#### 9.5 Extension popup: X source controls
+- **Objective:** Turn the X source on and run syncs from the popup.
+- **Files affected:** `apps/extension/src/popup/{Popup.ts,XSource.ts}`, `apps/extension/src/background.ts` (run messages), tests.
+- **Dependencies:** 9.3, 9.4
+- **Expected outcome:** An "X bookmarks" section: turn on (requests `https://x.com/*`; turning off removes the permission), *Sync X*, *Full X sync*, progress (posts read) and the last result (complete, or incomplete with its reason). One run at a time.
+- **Verification criteria:** Tests with a mocked API and fake permissions: denying the permission leaves X off; a running sync disables both buttons; an incomplete run shows its reason. Manual: a full sync against my real X account imports the posts into the dev API.
+
+#### 9.6 Web: sources and X posts
+- **Objective:** See and manage every source, and read X posts in the app.
+- **Files affected:** `apps/web/src/features/sources/{SourcesPage.tsx,api.ts}` (takes over the devices page route and reuses its components), `apps/web/src/features/search/Filters.tsx`, `apps/web/src/features/bookmark/placements/{BrowserPlacement.tsx,XPlacement.tsx}`, tests.
+- **Dependencies:** 2.7, 3.6, 3.7, 9.3
+- **Expected outcome:** A Sources page: browsers as on the devices page, plus the X source with handle, post count, last sync, last full sync and remove. Source filter chips include X. In the detail panel each placement renders through a per-kind component; X shows the author, posted time, full text, links and media.
+- **Verification criteria:** Feature tests with MSW: the X row shows its counts; removing it asks for confirmation; filtering by the X source sends `sourceId`; an X placement shows the post text and links.
+
+**M9 exit check:** Turn on X in the popup and run *Full X sync* against my real account. My X bookmarks appear in the web app, merged with the same posts saved in Chrome, findable by words in the post text, and tagged (once M7 exists). Unbookmark a post on X and run *Full X sync* again → it moves to the trash. Delete an X bookmark in the app → it stays on X, and the next sync doesn't bring it back.
+
 ---
 
 ### Later
 
-#### 9.1 Playwright end-to-end tests
+#### 10.1 Playwright end-to-end tests
 - **Objective:** The full loop with a real browser (TD §8 "Later").
 - **Files affected:** `e2e/{playwright.config.ts,pair-sync-delete.spec.ts}`, `.github/workflows/ci.yml` (optional job).
 - **Dependencies:** 4.10

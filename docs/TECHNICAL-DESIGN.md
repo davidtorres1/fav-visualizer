@@ -1,8 +1,8 @@
 ---
 Status: Draft
-Version: 0.5
-Last updated: 2026-12-20
-Based on: "[SPEC.md](./SPEC.md) v0.3"
+Version: 0.6
+Last updated: 2026-12-23
+Based on: "[SPEC.md](./SPEC.md) v0.4"
 ---
 
 # fav-visualizer — Technical design
@@ -30,7 +30,7 @@ Based on: "[SPEC.md](./SPEC.md) v0.3"
 | LLM | `@anthropic-ai/sdk`, model `claude-haiku-4-5` | From the spec |
 | Content extraction | `undici` (fetch), `@mozilla/readability` + `linkedom` | Readable text, title, OG tags |
 | Domain parsing | `tldts` | Registrable domain (eTLD+1) for redirect checks and grouping |
-| Password hashing | `argon2` | Single-user web login |
+| Password hashing | `argon2` | The web app password |
 | Frontend data / routing | TanStack Query, React Router | Server-state cache + invalidation over WebSocket |
 | Graph rendering | sigma.js + graphology | WebGL, handles thousands of nodes |
 | Frontend test helpers | Testing Library, MSW, jsdom | |
@@ -49,7 +49,7 @@ fav-visualizer/
 ├── packages/
 │   └── shared/               @fav/shared — consumed as TS source by all apps
 │       └── src/
-│           ├── schemas/      TypeBox schemas: api/, sync/, ws/, common.ts
+│           ├── schemas/      TypeBox schemas: api/, sync/, sources/, ws/, common.ts
 │           ├── errors.ts     error codes + error envelope schema
 │           ├── url/          normalizeUrl(), registrableDomain()
 │           └── tags/         normalizeTagName()
@@ -66,7 +66,8 @@ fav-visualizer/
     │   │   └── modules/
     │   │       ├── auth/        web login, sessions
     │   │       ├── devices/     pairing, device tokens, revoke
-    │   │       ├── sync/        snapshot, events, op queue, conflict rules
+    │   │       ├── sync/        browser sync: snapshot, events, op queue, conflict rules
+    │   │       ├── sources/     source registry, read-only source ingest (§3.2)
     │   │       ├── bookmarks/   CRUD, search, trash, folders
     │   │       ├── tags/        tags, aliases, rename/merge/delete
     │   │       ├── tagging/     LLM client, prompt, drain job
@@ -80,16 +81,17 @@ fav-visualizer/
     │   └── src/
     │       ├── main.tsx, router.tsx
     │       ├── api/          typed client, ApiError, query keys, ws listener
-    │       ├── features/     search, cards, graph, cleanup, trash, tags, devices, auth
+    │       ├── features/     search, cards, graph, cleanup, trash, tags, devices, sources, auth
     │       ├── components/   shared UI
     │       └── lib/
     └── extension/            @fav/extension
         └── src/
             ├── background.ts   service worker entry
             ├── sync/           snapshot, event-collector, outbox, op-applier, echo-guard
+            ├── sources/        SourceReader interface; x/ (page capture, parse-timeline, runner)
             ├── api/            typed client, ws connection
             ├── storage/        chrome.storage wrappers (token, cursor, outbox)
-            └── popup/          pairing UI, status
+            └── popup/          pairing UI, status, source toggles and sync buttons
 ```
 
 Each backend module has the same layout:
@@ -112,30 +114,35 @@ Dependencies point one way: `routes → service → repo`. Modules call each oth
   - ignore the scheme (`http`/`https`);
   - drop `www.`, the trailing slash and the `#fragment`;
   - strip tracking params (`utm_*`, `fbclid`, `gclid`, `ref`, …);
-  - sort the remaining params.
+  - sort the remaining params;
+  - rewrite X post URLs (`x.com`, `twitter.com`, `mobile.twitter.com`; any handle; with or without `/photo/1` and query params) to `x.com/i/status/<id>`, so a post matches wherever it was saved.
 
   Pure and table-tested.
 - **`normalizeTagName(name)`**: lowercase, trim, hyphenate spaces, singularize (with an exceptions list).
 - **Error code catalog**, so every client can branch on `error.code`.
+- **`SourceKind`** and each kind's item and sync batch schemas (§3.2).
 
 ### API modules
 | Module | Responsibilities |
 |---|---|
-| **auth** | Single-user web login with a password, `httpOnly` session cookie, logout, `GET /me`. The user is created with a CLI script (`pnpm --filter @fav/api user:create`). Every table still carries `user_id`. |
-| **devices** | Creates short pairing codes, which expire in 10 minutes and can be used once. Exchanges a code for a device token, which is high-entropy and stored hashed. Lists, renames and revokes devices. Updates `last_seen_at`. |
-| **sync** | Takes in snapshots and incremental events from extensions. Maintains each browser's copy of a bookmark (`placements`). Upserts merged `bookmarks` by normalized URL. Writes per-device ops when the app changes something. Serves ops and records acks. Owns the **conflict rules** (§3.1). |
-| **bookmarks** | Search and filtering, detail view, create from the web app, title edit, low-value flag, trash and restore, emptying the trash, and the browser folder tree (from placement metadata). |
+| **auth** | Password-only web login: there are no user accounts. The password's argon2 hash comes from config (`APP_PASSWORD_HASH`, printed by `pnpm --filter @fav/api password:hash`). `httpOnly` session cookie, logout, `GET /me`. |
+| **devices** | Creates short pairing codes, which expire in 10 minutes and can be used once. Exchanges a code for a device token, which is high-entropy and stored hashed. Lists, renames and revokes devices. Updates `last_seen_at`. Pairing also creates the device's browser source. |
+| **sync** | Browser sources only. Takes in snapshots and incremental events from extensions. Maintains each browser's copies of bookmarks (`placements`). Upserts merged `bookmarks` by normalized URL. Writes per-device ops when the app changes something. Serves ops and records acks. Owns the **conflict rules** (§3.1). |
+| **sources** | The source registry (§3.2) that every other module asks about a kind. The shared ingest for read-only sources (`POST /v1/sources/sync`), complete-run reconcile and tombstones. Lists sources and removes read-only ones. |
+| **bookmarks** | Search and filtering, detail view, create from the web app, title edit, low-value flag, trash and restore, emptying the trash, and the browser folder tree (from browser placements). |
 | **tags** | Lists tags with counts. Rename (the old name becomes an alias), merge, delete (optionally blocked). Sets a bookmark's tags by hand: added tags get `source=user`, removed ones go to the exclusions list. Enforces the 3-tag cap. |
 | **tagging** | One job, `tagging.drain`, with concurrency 1. Each run takes the next chunk of untagged bookmarks whose content is ready (they have a `page_content` row, even a blocked or failed one): 25–50 while there's a backlog (the first import), 1 for a new bookmark. It sends the chunk plus the current tag list and aliases to Haiku 4.5 and validates the output. Then it normalizes the tags, resolves aliases, skips blocked and excluded tags, and saves the result. It keeps re-enqueuing itself while untagged bookmarks remain, which makes the chunked import sequential by construction. Manual re-tag marks the chosen bookmarks pending and keeps `source=user` tags. `content.fetch` enqueues a drain when it finishes, so a new bookmark is tagged only after its page is fetched. |
-| **content** | Fetches pages (`content.fetch` job) through `safe-fetch`. Extracts readable text (capped at ~8k chars, about 2k tokens), title, description, favicon and OG image. On a blocked page, falls back to title, URL and folder path. Stores a `content_hash`. |
-| **linkcheck** | Gives each bookmark a `next_check_at` spread evenly across a 7-day window. A cron job enqueues the due checks, rate-limited per host. Each check is classified as `ok`, `http_error` (404/410/5xx), `dns_error`, `timeout`, `offsite_redirect`, `parked` or `homepage_redirect`. **Flag rule:** 3 consecutive failing outcomes spanning at least 14 days. Also supports a manual "check now". |
+| **content** | Fetches pages (`content.fetch` job) through `safe-fetch`. Extracts readable text (capped at ~8k chars, about 2k tokens), title, description, favicon and OG image. On a blocked page, falls back to title, URL and folder path. Stores a `content_hash`. Never fetches or overwrites content that came from the bookmark's source (`origin = 'source'`, e.g. X post text). |
+| **linkcheck** | Gives each bookmark a `next_check_at` spread evenly across a 7-day window. A cron job enqueues the due checks, rate-limited per host. Each check is classified as `ok`, `http_error` (404/410/5xx), `dns_error`, `timeout`, `offsite_redirect`, `parked` or `homepage_redirect`. **Flag rule:** 3 consecutive failing outcomes spanning at least 14 days. Also supports a manual "check now". Skips URLs owned by a source with `linkCheck: false` (X posts, §3.2). |
 | **cleanup** | The review queue: active bookmarks that are flagged dead, redirected or parked, or marked low value by the user, and not dismissed. Bulk approve sends them to the trash; dismiss keeps them until the outcome changes. Dismissing a low-value item clears `low_value_at` instead, since no outcome can change for it. |
 | **graph** | Returns clusters (one per tag, with its size) and edges (how often two tags appear on the same bookmark), plus the bookmarks in a cluster on demand. |
 | **realtime** | WebSocket hub. Workers and the API emit `pg_notify('fav_events', …)`, and the hub forwards to sockets: `ops_available` to devices, and `bookmarks_changed` / `tagging_progress` to web sessions. Sockets authenticate with single-use tickets stored hashed in `ws_tickets`, so any API process can redeem them. |
 | **jobs (plugin)** | pg-boss setup, queue definitions, retry policies, cron schedules: link-check due scan every 10 min, trash purge daily, daily pruning of sync events, acked ops, abandoned snapshot staging rows and expired WebSocket tickets. |
 
-### 3.1 Sync design and conflict rules
-- **Bookmark vs. placement.** A `bookmark` is the merged item (one per normalized URL per user). A `placement` is one browser's copy (`device_id` + Chrome `node_id`), with its original URL, title and folder path. A bookmark can have several placements, even in the same browser.
+### 3.1 Browser sync and conflict rules
+Browsers are the two-way source. Read-only sources like X use the simpler flow in §3.2, and only rules 1–3 below apply to them.
+
+- **Bookmark vs. placement.** A `bookmark` is the merged item (one per normalized URL). A `placement` is one source's copy of it: for a browser, a Chrome node (`external_id` = node id) with its original URL, title and folder path. A bookmark can have several placements, even in the same browser.
 - **Browser → backend.**
   - On pairing, the extension sends a full **snapshot** in parts. It sends one again daily, and after `onImportEnded`, as a drift safety net.
   - Parts are staged in `sync_snapshot_nodes` until the last part arrives. The last part reconciles the staged nodes against the device's placements in one transaction, then deletes the staging rows.
@@ -146,50 +153,120 @@ Dependencies point one way: `routes → service → repo`. Modules call each oth
 - **Echo guard.** When the extension applies a `create` op, Chrome fires `onCreated`. The extension marks that event with `originOpId`, so the backend links the new node to the op's bookmark instead of treating it as a new bookmark.
 - **Conflict rules:**
   1. **A delete from the app wins.** Once a bookmark is trashed, `changed` / `moved` events for its placements are ignored. Its `remove` ops are still delivered.
-  2. **Re-adding a URL restores it.** A browser `created` event for a trashed bookmark's URL, with `dateAdded > trashed_at`, takes it out of the trash.
-  3. **Deleting in a browser** removes only that placement. If no placement is left on any device, the bookmark goes to the trash (`trash_reason = browser_removed`), so it's still recoverable for 30 days.
+  2. **Re-adding a URL restores it.** A source adding a trashed bookmark's URL again takes it out of the trash: a browser `created` event with `dateAdded > trashed_at`, or a post that a read-only source didn't have before.
+  3. **Deleting in a source** removes only that placement. If no placement is left in any source, the bookmark goes to the trash (`trash_reason = source_removed`), so it's still recoverable for 30 days.
   4. **Other conflicts** (a title edited in both places) go to the newest change: the event's `occurredAt` vs. the bookmark's `title_updated_at`. A separate column is used because `updated_at` also changes on trash, low value and tagging, which must not win a title conflict.
   5. **A `remove` op for a node that no longer exists** is acked `skipped` and counts as success.
-- **Undo from the trash** writes `create` ops. Each goes into the placement's original folder if it still exists, otherwise into the fav-visualizer folder.
-- **Revoking a device** deletes its placements and pending ops. Its bookmarks stay in the tool.
+- **Undo from the trash** writes `create` ops for browsers. Each goes into the placement's original folder if it still exists, otherwise into the fav-visualizer folder. Read-only sources get nothing.
+- **Revoking a device** deletes its browser source with that source's placements, and its pending ops. Its bookmarks stay in the tool.
+
+### 3.2 Sources
+
+A **source** is where bookmarks come from. Two kinds exist today:
+
+| Kind | Read by | Direction | Placement `external_id` | When it syncs |
+|---|---|---|---|---|
+| `browser` | The extension, through `chrome.bookmarks` | Two-way (§3.1) | Chrome node id | Live: snapshot, events, ops |
+| `x` | The extension, from my signed-in x.com tab | Read-only | Post id | When I start it from the popup |
+
+- **Model.** Every source is a `sources` row (§4). A browser source belongs to one device and is created when the device pairs. An X source belongs to one X account and is created by its first sync, from whichever paired browser runs it. Each copy of a bookmark in a source is a `placement`. Bookmarks merge across sources by normalized URL, so a post saved on X and in Chrome is one bookmark.
+- **Source definitions (the strategy).** Everything that differs between kinds lives in one `SourceDefinition` per kind, kept in a registry. The core modules (merge, trash, ops, content, link-check, tagging, search) ask the registry instead of checking kinds:
+  ```ts
+  // modules/sources/registry.ts
+  export interface SourceDefinition<K extends SourceKind> {
+    kind: K;
+    /** What the app may change at the source. Ops are only queued for allowed actions. */
+    writes: { create: boolean; remove: boolean; updateTitle: boolean };
+    /** Validates `placements.metadata` for this kind. */
+    metadata: TSchema;
+    /** URLs that belong to this source, wherever they were saved (X: post URLs). */
+    ownsUrl?(normalizedKey: string): boolean;
+    /** False when plain HTTP can't see the source's pages (X needs a login). */
+    linkCheck: boolean;
+    /** Read-only sources: one item of a sync batch → a placement, plus content if the item has it. */
+    toPlacement?(item: SourceItem<K>): PlacementInput;
+  }
+
+  export const sourceDefinitions = { browser, x } satisfies { [K in SourceKind]: SourceDefinition<K> };
+  ```
+  `browser` allows every write and runs link-check. `x` allows no write, owns `x.com/i/status/…` URLs, skips link-check and gives the post text as content. The `satisfies` clause makes a kind without a definition a type error.
+- **Read-only sources share one ingest.** The extension sends batches to `POST /v1/sources/sync`, whose body is a union of per-kind batch schemas discriminated by `kind` (§5). Each batch runs in one transaction:
+  - upsert the source by account;
+  - upsert each item's placement by `(source_id, external_id)` and stamp it with the batch's `runId`;
+  - a new placement upserts its bookmark by normalized URL, and restores it if it's in the trash (rule 2). Content from the item goes into `page_content` with `origin = 'source'`, which `content.fetch` never overwrites, and a tagging drain is enqueued;
+  - the last batch of a **complete** run (`final` and `reachedEnd`) deletes the source's placements that weren't seen in the run. Bookmarks left without a placement go to the trash (`source_removed`, rule 3). An incomplete run never removes anything.
+
+  Resending a batch gives the same result.
+- **Read-only means read-only.** Deleting or retitling a bookmark in the app never touches X. When a bookmark that X still has is trashed, its X placement stays, so later syncs see the post as known and don't bring it back. For the same reason, the trash purge keeps those placements as **tombstones** (`bookmark_id = null`). A complete run drops tombstones for posts that are no longer on X, so saving the post again later imports it again.
+- **The X reader (extension).**
+  - **Permission.** `https://x.com/*` is an optional host permission, requested from the popup when I turn the X source on. Without it, the extension can't access any website.
+  - **Trigger.** I start a run from the popup: *Sync X* (new posts) or *Full X sync* (the whole list, which also detects removals). Nothing runs in the background.
+  - **Reading.** The extension opens `https://x.com/i/bookmarks` in an inactive tab and scrolls it at a steady pace. A script in the page's main world copies the timeline JSON that X's own web app loads, and hands it to the extension. The extension sends no requests to X itself. The signed-in account (X user id and handle) is read from the page.
+  - **Parsing.** `sources/x/parse-timeline.ts` turns that JSON into `XPost` items: post id, author, full text (long posts included), posted time, expanded links and media URLs. It's the only code that knows X's format, and it's tested against recorded fixtures, so a change on X's side means updating one parser and its fixtures.
+  - **Stop rules.** *Sync X* stops after two responses in a row with no post it hasn't uploaded before (it keeps the uploaded ids in `chrome.storage.local`). *Full X sync* stops when X returns no more posts. Both stop early, as an incomplete run, when the tab closes, the page asks for a login, the parser recognizes nothing, or 10 minutes pass. The popup shows the result.
+  - **Upload.** Batches of ≤ 200 posts go through the outbox, with the same retry rules as browser events.
+  - Every extension-read source implements one interface, so the popup and the outbox handle them the same way:
+    ```ts
+    // extension/src/sources/reader.ts
+    export interface SourceReader<K extends SourceKind> {
+      kind: K;
+      hostPermissions: string[];
+      run(mode: 'new' | 'full', send: (batch: SourceSyncBatch<K>) => Promise<void>,
+          signal: AbortSignal): Promise<{ complete: boolean; items: number; reason?: string }>;
+    }
+    ```
+- **Adding a source.**
+  1. In `@fav/shared`: add the kind to `SourceKind`, with its item and batch schemas.
+  2. In `modules/sources/`: write its `SourceDefinition` and register it.
+  3. For a source the extension reads: write a `SourceReader` in `extension/src/sources/<kind>/` and add its toggle to the popup.
+  4. Add its placement variant to `BookmarkDetail`, and a small view of it in the web detail panel.
+
+  The core modules don't change.
 
 ## 4. Database design
 
-PostgreSQL 18 with the `pg_trgm` extension. All ids are `uuid` (v7, time-ordered) unless noted. Every user-owned table has `user_id` (FK → `users`, `ON DELETE CASCADE`). Timestamps are `timestamptz`. pg-boss keeps its own tables in the `pgboss` schema.
+PostgreSQL 18 with the `pg_trgm` extension. All ids are `uuid` (v7, time-ordered) unless noted. The tool has one owner and no user accounts, so there is no `users` table and no `user_id` column. Timestamps are `timestamptz`. pg-boss keeps its own tables in the `pgboss` schema.
 
 ```
-users
-  id, email (unique), password_hash, created_at
-
 sessions
-  id_hash (pk, sha256 of cookie value), user_id, expires_at, created_at
+  id_hash (pk, sha256 of cookie value), expires_at, created_at
 
 devices
-  id, user_id, name, browser ('chrome'|'brave'|'edge'|'vivaldi'|'other'),
+  id, name, browser ('chrome'|'brave'|'edge'|'vivaldi'|'other'),
   token_hash (unique), app_folder_node_id (nullable), extension_version,
   last_seen_at, created_at, revoked_at (nullable)
 
 pairing_codes
-  code_hash (pk), user_id, expires_at, used_at (nullable)
+  code_hash (pk), expires_at, used_at (nullable)
+
+sources                              -- where bookmarks come from (§3.2)
+  id, kind ('browser'|'x'), name,
+  device_id (FK cascade; browser only), account_id (read-only kinds: e.g. the X user id),
+  account_handle, last_synced_at, last_full_sync_at, created_at
+  UNIQUE (device_id), UNIQUE (kind, account_id)
+  CHECK ((kind = 'browser') = (device_id IS NOT NULL))
 
 bookmarks
-  id, user_id, normalized_url, url (canonical display URL: first seen),
+  id, normalized_url, url (canonical display URL: first seen),
   title, domain (eTLD+1),
-  status ('active'|'trashed'), trashed_at, trash_reason ('user'|'cleanup'|'browser_removed'),
+  status ('active'|'trashed'), trashed_at, trash_reason ('user'|'cleanup'|'source_removed'),
   low_value_at (nullable),
   title_updated_at (set only by app title edits; rule 4 in §3.1),
   tagging_status ('pending'|'done'|'failed'), tagging_error, tagged_at,
   search tsvector GENERATED (title + domain + content excerpt via trigger),
   created_at, updated_at
-  UNIQUE (user_id, normalized_url)
+  UNIQUE (normalized_url)
   INDEX gin (title gin_trgm_ops), gin (normalized_url gin_trgm_ops), gin (search)
-  INDEX (user_id, status, created_at DESC)
-  INDEX (user_id, created_at) WHERE tagging_status = 'pending'
+  INDEX (status, created_at DESC)
+  INDEX (created_at) WHERE tagging_status = 'pending'
 
-placements
-  id, bookmark_id (FK cascade), device_id (FK cascade), node_id, parent_node_id,
-  url (original), title, folder_path text[], date_added, created_at, updated_at
-  UNIQUE (device_id, node_id)
+placements                           -- one source's copy of a bookmark
+  id, bookmark_id (FK cascade; null = tombstone, read-only sources only, §3.2),
+  source_id (FK cascade), external_id (Chrome node id | X post id),
+  parent_external_id (browser: parent node), url (original), title,
+  folder_path text[] (browser; empty for others), metadata jsonb (per kind, validated by its definition),
+  date_added, last_seen_run_id (read-only sources), created_at, updated_at
+  UNIQUE (source_id, external_id)
   INDEX (bookmark_id)
 
 sync_snapshot_nodes                  -- staging for multi-part snapshots, cleared on reconcile
@@ -198,7 +275,7 @@ sync_snapshot_nodes                  -- staging for multi-part snapshots, cleare
   PRIMARY KEY (device_id, snapshot_id, node_id)
 
 ws_tickets                           -- single-use WebSocket tickets, pruned daily
-  ticket_hash (pk), user_id, device_id (nullable: null for web sessions),
+  ticket_hash (pk), device_id (nullable: null for web sessions),
   expires_at, used_at (nullable)
 
 sync_events                          -- idempotency log, pruned after 30 days
@@ -206,13 +283,13 @@ sync_events                          -- idempotency log, pruned after 30 days
   PRIMARY KEY (device_id, event_id)
 
 sync_ops
-  id bigserial (pk, also the device's cursor), user_id, device_id (FK cascade),
+  id bigserial (pk, also the device's cursor), device_id (FK cascade),
   type ('create'|'remove'|'update'), bookmark_id (nullable), payload jsonb,
   status ('pending'|'applied'|'skipped'|'failed'), error, created_at, acked_at
   INDEX (device_id, id) WHERE status = 'pending'
 
 page_content
-  bookmark_id (pk, FK cascade), fetched_at, http_status, final_url,
+  bookmark_id (pk, FK cascade), origin ('fetch'|'source'), fetched_at, http_status, final_url,
   title, description, site_name, favicon_url, image_url,
   excerpt (≤ ~8k chars), content_hash, fetch_error, blocked boolean
 
@@ -229,13 +306,12 @@ link_checks                          -- history, pruned after 90 days
   http_status, final_url, duration_ms
 
 tags
-  id, user_id, name (normalized), created_by ('llm'|'user'),
+  id, name (normalized), created_by ('llm'|'user'),
   blocked_at (nullable: deleted + blocked from LLM reuse), created_at
-  UNIQUE (user_id, name)
+  UNIQUE (name)
 
 tag_aliases
-  user_id, alias, tag_id (FK cascade)
-  PRIMARY KEY (user_id, alias)
+  alias (pk), tag_id (FK cascade)
 
 bookmark_tags
   bookmark_id (FK cascade), tag_id (FK cascade), source ('llm'|'user'), created_at
@@ -249,7 +325,7 @@ bookmark_tag_exclusions              -- tags the user removed; re-tagging never 
 Notes:
 - **CHECK constraints** cover every enum-like column, plus the rule that `status = 'trashed'` ⇔ `trashed_at IS NOT NULL`.
 - **The 3-tag cap** is enforced in the tags service, inside one transaction (`SELECT … FOR UPDATE` on the bookmark row).
-- **Trash purge** hard-deletes bookmarks trashed more than 30 days ago; cascades clean up the rest.
+- **Trash purge** hard-deletes bookmarks trashed more than 30 days ago. It first turns read-only sources' placements into tombstones (`bookmark_id = null`, §3.2); cascades clean up the rest.
 - **Migrations** are forward-only `.sql` files in `apps/api/src/db/migrations`, run by `pnpm db:migrate` (§4.1). Tests run them once into the template database.
 
 ### 4.1 Data access: raw SQL, no ORM
@@ -273,19 +349,19 @@ export type BookmarkRow = {
 
 export function bookmarksRepo(db: Db) {
   return {
-    async findById(userId: string, id: string) {
+    async findById(id: string) {
       const [row] = await db<BookmarkRow[]>`
         select id, url, title, domain, status, created_at
         from bookmarks
-        where user_id = ${userId} and id = ${id}`;
+        where id = ${id}`;
       return row ?? null;
     },
 
-    trash(userId: string, ids: string[], reason: TrashReason) {
+    trash(ids: string[], reason: TrashReason) {
       return db<{ id: string }[]>`
         update bookmarks
         set status = 'trashed', trashed_at = now(), trash_reason = ${reason}, updated_at = now()
-        where user_id = ${userId} and id = any(${ids}::uuid[]) and status = 'active'
+        where id = any(${ids}::uuid[]) and status = 'active'
         returning id`;
     },
   };
@@ -305,7 +381,7 @@ Rules:
 
    db`select …
       from bookmarks b
-      where b.user_id = ${userId} and b.status = ${f.status}
+      where b.status = ${f.status}
         ${f.domain ? db`and b.domain = ${f.domain}` : db``}
         ${f.tagIds.length ? db`and exists (select 1 from bookmark_tags bt
                                 where bt.bookmark_id = b.id and bt.tag_id = any(${f.tagIds}::uuid[]))` : db``}
@@ -313,19 +389,18 @@ Rules:
       limit ${limit + 1}`
    ```
    The `db(value)` identifier helper is never passed user input.
-4. **Lists use arrays, not `IN (…)` strings:** `= any(${ids}::uuid[])`. Bulk inserts use `` db`insert into placements ${db(rows, 'bookmarkId', 'deviceId', 'nodeId', …)}` ``, with the column list always explicit and batches sized to stay under Postgres's 65,535-parameter limit (a 2,000-node snapshot part is ~20k).
+4. **Lists use arrays, not `IN (…)` strings:** `= any(${ids}::uuid[])`. Bulk inserts use `` db`insert into placements ${db(rows, 'bookmarkId', 'sourceId', 'externalId', …)}` ``, with the column list always explicit and batches sized to stay under Postgres's 65,535-parameter limit (a 2,000-node snapshot part is ~20k).
 5. **No `select *`.** Each query lists its columns, so its row type matches what it actually selects, and a new sensitive column (like `token_hash`) is never fetched by accident.
-6. **Every user-owned query filters on `user_id`.** Repo functions take `userId` as an explicit argument. An integration test per resource checks that another user's id returns `NOT_FOUND`.
-7. **`LIKE` input is escaped** with `escapeLike()` from `db/`. Search uses `pg_trgm` operators and `websearch_to_tsquery(${q})`, which take the raw query as a parameter.
+6. **`LIKE` input is escaped** with `escapeLike()` from `db/`. Search uses `pg_trgm` operators and `websearch_to_tsquery(${q})`, which take the raw query as a parameter.
 
 **Row types.** Each repo declares the row type next to its query and passes it as `db<Row[]>`. That generic is a type assertion, not a runtime check. What keeps it honest: explicit column lists (rule 5), the type sitting right beside the SQL, and integration tests that run every repo query against the real migrated schema (§8). Repos return rows; services map them to API shapes.
 
-**Transactions.** Only services open transactions, with `db.begin(async (tx) => …)`. Inside, they build repos on `tx`. When a write crosses modules, the other module's service exposes a function that takes the handle (`syncService.enqueueRemoveOps(tx, userId, bookmarkIds)`), so the one-way `routes → service → repo` rule still holds. `tx.savepoint()` covers the rare nested case. Serialization failures (`40001`) and deadlocks (`40P01`) are retried by a `withTxRetry()` helper (3 attempts) for the sync paths that need it.
+**Transactions.** Only services open transactions, with `db.begin(async (tx) => …)`. Inside, they build repos on `tx`. When a write crosses modules, the other module's service exposes a function that takes the handle (`syncService.enqueueRemoveOps(tx, bookmarkIds)`), so the one-way `routes → service → repo` rule still holds. `tx.savepoint()` covers the rare nested case. Serialization failures (`40001`) and deadlocks (`40P01`) are retried by a `withTxRetry()` helper (3 attempts) for the sync paths that need it.
 
-**Constraint errors (`db/errors.ts`).** Every constraint is named in the migration (`constraint bookmarks_user_url_uq unique (user_id, normalized_url)`). Repos map errors by name instead of parsing messages:
+**Constraint errors (`db/errors.ts`).** Every constraint is named in the migration (`constraint bookmarks_url_uq unique (normalized_url)`). Repos map errors by name instead of parsing messages:
 ```ts
 await mapDbErrors(insertTag(…), {
-  tags_user_name_uq: () => new AppError('TAG_EXISTS', 409, 'A tag with this name already exists.'),
+  tags_name_uq: () => new AppError('TAG_EXISTS', 409, 'A tag with this name already exists.'),
 });
 ```
 Anything not in the map is rethrown and becomes `INTERNAL` (§7).
@@ -355,21 +430,25 @@ Shapes are TypeBox schemas in `@fav/shared/schemas`; the notation below is short
 ```ts
 BookmarkSummary = { id, url, title, domain, faviconUrl?, imageUrl?, description?,
                     tags: { id, name, source }[], status, lowValue: boolean,
-                    health?: { flaggedReason, since }, deviceIds: string[], createdAt }
-BookmarkDetail  = BookmarkSummary & { placements: { deviceId, nodeId, folderPath, url, title }[],
+                    health?: { flaggedReason, since }, sourceIds: string[], createdAt }
+BookmarkDetail  = BookmarkSummary & { placements: Placement[],
                     content?: { fetchedAt, excerpt, blocked, fetchError? },
                     linkHealth?: { lastOutcome, lastCheckedAt, consecutiveFailures, nextCheckAt },
                     tagging: { status, error?, taggedAt? } }
+Placement       = { sourceId, kind: 'browser', nodeId, folderPath, url, title }
+                | { sourceId, kind: 'x', postId, url, authorHandle, authorName, text, postedAt, links, media }
 Device          = { id, name, browser, lastSeenAt?, pendingOps, createdAt, revokedAt? }
+Source          = { id, kind, name, deviceId?, accountHandle?, placements: number,
+                    lastSyncedAt?, lastFullSyncAt? }
 Tag             = { id, name, count, createdBy, aliases: string[] }
 ```
 
 ### Auth (web)
 | Method & path | Request | Response |
 |---|---|---|
-| `POST /v1/auth/login` | `{ email, password }` | `204` + cookie · `401 INVALID_CREDENTIALS` · rate-limited |
+| `POST /v1/auth/login` | `{ password }` | `204` + cookie · `401 INVALID_CREDENTIALS` · rate-limited |
 | `POST /v1/auth/logout` | — | `204` |
-| `GET /v1/auth/me` | — | `{ user: { id, email } }` · `401` |
+| `GET /v1/auth/me` | — | `204` · `401 UNAUTHENTICATED` |
 
 ### Devices
 | Method & path | Auth | Request | Response |
@@ -379,6 +458,20 @@ Tag             = { id, name, count, createdBy, aliases: string[] }
 | `GET /v1/devices` | web | — | `{ items: Device[] }` |
 | `PATCH /v1/devices/:id` | web | `{ name }` | `Device` |
 | `DELETE /v1/devices/:id` | web | — | `204` (revoke) |
+
+### Sources
+| Method & path | Auth | Request | Response |
+|---|---|---|---|
+| `GET /v1/sources` | web | — | `{ items: Source[] }` |
+| `DELETE /v1/sources/:id` | web | — | `204`. A read-only source loses its placements and tombstones; bookmarks left without a placement stay active. For a browser source, this revokes its device. |
+| `POST /v1/sources/sync` | extension | `SourceSyncBatch` | `{ created, updated, removed }` (`removed` is non-zero only on the last batch of a complete run) |
+
+```ts
+SourceSyncBatch = { kind: 'x', runId, account: { id, handle }, items: XPost[] /* ≤ 200 */, final, reachedEnd }
+                  // one union member per read-only kind
+XPost           = { postId, url, authorHandle, authorName, text /* ≤ 25,000 */, postedAt,
+                    links: string[] /* ≤ 20 */, media: { type: 'photo'|'video'|'gif', url }[] /* ≤ 10 */ }
+```
 
 ### Sync (extension)
 | Method & path | Request | Response |
@@ -405,7 +498,7 @@ Server messages: `{ type: 'ops_available' }` (devices); `{ type: 'bookmarks_chan
 ### Bookmarks (web)
 | Method & path | Request | Response |
 |---|---|---|
-| `GET /v1/bookmarks` | query: `q, tag[], domain, deviceId, folder, status=active\|trashed, flag=dead\|low_value\|untagged, sort=relevance\|created\|title, cursor, limit` | `{ items: BookmarkSummary[], nextCursor }` |
+| `GET /v1/bookmarks` | query: `q, tag[], domain, sourceId, folder, status=active\|trashed, flag=dead\|low_value\|untagged, sort=relevance\|created\|title, cursor, limit` | `{ items: BookmarkSummary[], nextCursor }` |
 | `GET /v1/bookmarks/:id` | — | `BookmarkDetail` |
 | `POST /v1/bookmarks` | `{ url, title?, tags?: string[] }` | `201 BookmarkDetail` · `409 BOOKMARK_EXISTS { existingId, status }` · `422 INVALID_URL` |
 | `PATCH /v1/bookmarks/:id` | `{ title?, lowValue?: boolean }` | `BookmarkDetail` |
@@ -416,7 +509,7 @@ Server messages: `{ type: 'ops_available' }` (devices); `{ type: 'bookmarks_chan
 | `POST /v1/bookmarks/retag` | `{ ids }` | `202 { queued }` |
 | `POST /v1/bookmarks/check` | `{ ids }` | `202 { queued }` ("check now") |
 | `DELETE /v1/trash` | — | `{ deleted }` (empty the trash now) |
-| `GET /v1/folders` | — | `{ devices: { deviceId, tree: FolderNode[] }[] }` |
+| `GET /v1/folders` | — | `{ sources: { sourceId, tree: FolderNode[] }[] }` (browser sources) |
 
 Search: `q` matches trigram similarity on title and URL, OR full-text search over title, domain and excerpt, then ranks the results by combining both scores. The client debounces input (~150 ms). Several `tag[]` values match bookmarks with **any** of the tags.
 
@@ -462,13 +555,15 @@ Layers, outside in:
    - at most 3 tags, with blocked tags refused;
    - a merge target can't be the same tag;
    - a pairing code must be unexpired and unused;
-   - ops can only be acked by the device they belong to.
+   - ops can only be acked by the device they belong to;
+   - `POST /v1/sources/sync` only takes read-only kinds, and a complete run's reconcile only touches its own source.
 
    Violations throw `AppError` with a specific code.
 3. **Database constraints** are the last line: UNIQUE, FK, CHECK. The repo layer maps them by constraint name (§4.1): unique violations (`23505`) → `409`, and FK (`23503`) / check (`23514`) violations → `422` or `500` depending on context.
 4. **Untrusted inputs inside the system** are checked at runtime with compiled TypeBox validators (`TypeCompiler`):
    - **LLM output:** structured JSON output, validated again. Invalid output is retried once, then the bookmark is marked `tagging_status = failed`.
    - **Extension:** validates every op and WebSocket message before acting on it, because ops delete bookmarks.
+   - **X pages:** the X reader checks every parsed post against `XPost` before uploading it. Posts that fail are skipped and counted in the run result.
    - **Config:** env vars are validated at startup and the process exits on failure.
    - **Fetched HTML:** handled defensively (size and time caps, never trusted).
 5. **Web forms** validate client-side with the same schemas (`Value.Errors`) for inline messages. The server stays authoritative.
@@ -491,7 +586,7 @@ Layers, outside in:
 | `UNAUTHENTICATED` | 401 | Missing or expired session or token |
 | `INVALID_CREDENTIALS` | 401 | Wrong login |
 | `DEVICE_REVOKED` | 401 | Extension token revoked. The extension clears its token and shows "re-pair". |
-| `NOT_FOUND` | 404 | Resource or route not found (resources owned by another user are reported as not found too) |
+| `NOT_FOUND` | 404 | Resource or route not found |
 | `BOOKMARK_EXISTS`, `TAG_EXISTS` | 409 | Uniqueness conflicts, with `existingId` |
 | `INVALID_URL`, `TAG_LIMIT_EXCEEDED`, `TAG_BLOCKED`, `INVALID_MERGE` | 422 | Domain rule violations |
 | `RATE_LIMITED` | 429 | `@fastify/rate-limit`, with a `Retry-After` header |
@@ -528,6 +623,7 @@ Layers, outside in:
 - **Failed outbox flushes** stay in the `chrome.storage.local` outbox and are retried on the next alarm. Events are never dropped.
 - **Op application errors** are acked `failed` with a reason, and the next op continues. The backend shows failed ops on the Devices page.
 - **`DEVICE_REVOKED` / `401`** stops sync, clears the token and shows a re-pair prompt in the popup.
+- **X reader runs** that stop early are reported as incomplete in the popup, and never remove anything on the server. A run that recognizes no posts says the X page format wasn't recognized, which means the parser needs an update.
 
 ## 8. Testing strategy
 
@@ -549,7 +645,7 @@ Layers, outside in:
 | Sync scenarios | Multi-device stories (below) | Two or three simulated devices driving the real sync endpoints |
 | Jobs | `content.fetch`, `linkcheck.check`, `tagging.drain`, `trash.purge` | Handlers called directly with fakes, then assert DB state. pg-boss scheduling is tested once, lightly. |
 | Fetcher | Redirect handling, size and time caps, SSRF refusals | Local `node:http` server with routes for each case |
-| Repo queries | The complex SQL: search filters and ranking, cursor pagination, graph edge counts, link-check due scan, snapshot reconcile, constraint-name → `AppError` mapping | Repo functions called directly against a test DB with seeded rows |
+| Repo queries | The complex SQL: search filters and ranking, cursor pagination, graph edge counts, link-check due scan, snapshot reconcile, complete-run reconcile, constraint-name → `AppError` mapping | Repo functions called directly against a test DB with seeded rows |
 | Migrations | All files apply to an empty DB; the runner refuses an edited migration and serializes concurrent runs | Runner pointed at a fresh database |
 
 Sync scenarios that must have tests:
@@ -557,11 +653,15 @@ Sync scenarios that must have tests:
 2. Delete in the app → `remove` ops for every device. Replaying acks is idempotent.
 3. Browser offline, app deletes, browser edits the title, browser reconnects → the delete wins.
 4. A browser re-adds a trashed URL after the trash → the bookmark is restored.
-5. A browser deletes its only placement → the bookmark goes to the trash (`browser_removed`).
+5. A browser deletes its only placement → the bookmark goes to the trash (`source_removed`).
 6. Echo guard: a `create` op followed by an `onCreated` event with `originOpId` → no duplicate bookmark.
 7. The same event batch sent twice → processed once.
 8. The device is revoked mid-sync → `DEVICE_REVOKED`. Its ops and placements are gone; its bookmarks stay.
 9. Chrome Sync case: two devices on the same profile, one applies a `remove` and the other reports `removed` → no errors, and the second device's op is acked `skipped`.
+10. The same post saved on X and in Chrome (`twitter.com/a/status/1` and `x.com/b/status/1?s=20`) → one bookmark with two placements.
+11. An X-only bookmark deleted in the app → no ops. The next X sync doesn't restore it, and after the trash purge its tombstone still keeps it out.
+12. A complete X run without a post → its placement is deleted, and an X-only bookmark goes to the trash (`source_removed`). An incomplete run removes nothing.
+13. A post saved on X again after it left the list → imported again, or restored if it's still in the trash.
 
 ### Web (Vitest + Testing Library + MSW, jsdom)
 - **Feature tests per screen**, with MSW serving responses built from the shared schemas:
@@ -569,7 +669,7 @@ Sync scenarios that must have tests:
   - cleanup (select, bulk approve, dismiss);
   - trash (restore);
   - tags (rename → `TAG_EXISTS` → merge flow);
-  - devices (pairing code display, revoke).
+  - sources (pairing code display, revoke, X source status and removal).
 - **API client:** envelope parsing into `ApiError`, the `401` redirect, and cache invalidation on WebSocket messages.
 - **Graph:** test the data transform (API → graphology graph). The WebGL canvas isn't tested.
 
@@ -582,7 +682,10 @@ Sync scenarios that must have tests:
   - the op applier (create into the app folder, remove of a missing node → `skipped`, update);
   - echo guard tagging;
   - cursor/ack ordering;
-  - refusing ops that fail schema validation.
+  - refusing ops that fail schema validation;
+  - the X timeline parser against recorded fixtures (long posts, expanded links, media, unknown entries);
+  - the X runner's stop rules (no new posts, end of list, closed tab, login page, timeout) with fake pages;
+  - the optional permission flow when turning the X source on and off.
 
 ### LLM quality (manual, opt-in)
 `pnpm --filter @fav/api eval:tagging` runs the real tagging prompt against about 50 fixture bookmarks with Haiku 4.5. It reports tag reuse rate, near-duplicate tags and tags per bookmark. It spends real money, so it never runs in CI. Use it when changing the prompt.
@@ -605,10 +708,11 @@ Each milestone ends with its tests green and something usable.
 6. **Cleanup.** Link-check scheduling and classification, flag rule, low-value flag, cleanup queue UI, trash purge.
 7. **Tagging.** `tagging.drain` (chunked import, new bookmarks, manual re-tag), tags UI (edit, rename, merge, delete, block), eval script.
 8. **Graph.** Graph endpoint and the sigma.js view.
+9. **X source.** The `x` source definition, `POST /v1/sources/sync`, the extension's X reader and popup controls, X posts in the web app. It only needs milestones 4 and 5, so it can move earlier.
 
 ## 10. Decisions this plan makes beyond the spec
 
-These fill gaps in SPEC.md. All nine were confirmed on 2026-12-20 (implementation plan task 0.1).
+These fill gaps in SPEC.md. The first nine were confirmed on 2026-12-20 (implementation plan task 0.1); decision 10 was added on 2026-12-23.
 
 1. **Deleting in a browser** removes only that browser's copy. If no browser has the bookmark anymore, it goes to the trash (recoverable for 30 days).
 2. **Re-adding a trashed URL in a browser** after it was trashed restores the bookmark.
@@ -616,10 +720,12 @@ These fill gaps in SPEC.md. All nine were confirmed on 2026-12-20 (implementatio
 4. **Revoking a device** removes its copies and pending ops. Its bookmarks stay in the tool.
 5. **Offsite redirects, homepage redirects and parked domains** use the same 3-fails / 14-days rule as dead links, to avoid flagging on a flaky redirect.
 6. **The 3-tag cap** applies to manual tags too.
-7. **Web login** is email and password for the single user, created with a CLI script.
+7. **Web login** is a single password, with no email and no user accounts (changed in v0.6: the tool is for personal use only). The password's argon2 hash is set in config.
 8. **Undo from the trash** restores into the original browser folder if it still exists, otherwise into the fav-visualizer folder.
 9. **Shared code is consumed as TS source.** `@fav/shared` has no build step. Its `package.json` `exports` point at `./src/*.ts`, and every app imports it as `@fav/shared` through the pnpm workspace symlink. Node's type stripping accepts it because the symlink resolves to the real path outside `node_modules`, where stripping is allowed. If that ever fails, build `@fav/shared` with `tsc` instead.
    - **Spike result** (implementation plan task 1.2, Node 24.22, Vite 8.4, WXT 0.21): it works in all three runtimes with no flags and no fallback. `node` runs an API file that imports it. `vite build` (web) and `wxt build` (extension) both bundle it. In WXT, auto-imports are turned off (`imports: false`) and `defineBackground` etc. are imported explicitly, so `tsc` doesn't depend on the generated `.wxt/` folder.
+
+10. **X bookmarks are read through the extension**, from my signed-in x.com tab, not through the X API. The API charges per post read and only returns the 800 most recent bookmarks. Trade-offs accepted for personal use: the reader depends on X's web app format and can break when X changes it (contained in one parser, §3.2), and automated reading of x.com may go against X's terms, so a run only happens when I start it.
 
 ## 11. Out of scope for this document
 
@@ -627,6 +733,8 @@ These fill gaps in SPEC.md. All nine were confirmed on 2026-12-20 (implementatio
 
 ## Changelog
 
+- **0.7** (2026-12-23): Multiple sources (SPEC v0.4). New §3.2: `sources` table, placements generalized to any source, a `SourceDefinition` registry, one ingest for read-only sources, tombstones. X is the first read-only source, read by the extension from x.com (§10.10). `browser_removed` becomes `source_removed`; `page_content.origin`; X post URLs normalize to the post id.
+- **0.6** (2026-12-23): Personal use only (SPEC v0.4). Removed the `users` table and every `user_id` column; login is one password whose hash is in config (§3 "auth", §5 "Auth", §10.7). Normalized bookmark URLs and tag names are now unique across the whole database.
 - **0.5** (2026-12-20): Recorded the result of the shared-source spike in §10.9 (implementation plan task 1.2).
 - **0.4** (2026-12-20): Confirmed every decision in §10 unchanged (implementation plan task 0.1).
 - **0.3** (2026-12-20): Settled the gaps found while planning the implementation ([IMPLEMENTATION-PLAN.md](./IMPLEMENTATION-PLAN.md) §4). Snapshot parts are staged in `sync_snapshot_nodes`. WebSocket tickets are stored in `ws_tickets`. Title conflicts compare against a new `title_updated_at` column. Tagging waits for page content. Dismissing a low-value item clears the flag. The `tag[]` filter matches any tag. The extension's API origin is set at build time. Hosting moves to a separate doc (§11).
