@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { normalizeUrl, TRACKING_PARAMS, type NormalizeUrlFailure } from './normalize-url.ts';
 
-const keys: [input: string, key: string][] = [
+const expectedKeys: [rawUrl: string, expectedKey: string][] = [
   // scheme
   ['https://example.com/a', 'example.com/a'],
   ['http://example.com/a', 'example.com/a'],
@@ -79,7 +79,7 @@ const keys: [input: string, key: string][] = [
   ['  https://example.com/a \n', 'example.com/a'],
 ];
 
-const failures: [input: string, reason: NormalizeUrlFailure][] = [
+const expectedFailures: [rawUrl: string, expectedReason: NormalizeUrlFailure][] = [
   ['javascript:alert(1)', 'unsupported_scheme'],
   ['file:///etc/passwd', 'unsupported_scheme'],
   ['ftp://example.com/a', 'unsupported_scheme'],
@@ -94,29 +94,29 @@ const failures: [input: string, reason: NormalizeUrlFailure][] = [
 ];
 
 describe('normalizeUrl', () => {
-  for (const [input, key] of keys) {
-    test(`${JSON.stringify(input)} → ${key}`, () => {
-      assert.deepEqual(normalizeUrl(input), { ok: true, key });
+  for (const [rawUrl, expectedKey] of expectedKeys) {
+    test(`${JSON.stringify(rawUrl)} → ${expectedKey}`, () => {
+      assert.deepEqual(normalizeUrl(rawUrl), { ok: true, key: expectedKey });
     });
   }
 
-  for (const [input, reason] of failures) {
-    test(`${JSON.stringify(input)} → ${reason}`, () => {
-      assert.deepEqual(normalizeUrl(input), { ok: false, reason });
+  for (const [rawUrl, expectedReason] of expectedFailures) {
+    test(`${JSON.stringify(rawUrl)} → ${expectedReason}`, () => {
+      assert.deepEqual(normalizeUrl(rawUrl), { ok: false, reason: expectedReason });
     });
   }
 
   test('is idempotent when the key is given back with a scheme', () => {
-    for (const [, key] of keys) {
-      assert.deepEqual(normalizeUrl(`https://${key}`), { ok: true, key });
+    for (const [, expectedKey] of expectedKeys) {
+      assert.deepEqual(normalizeUrl(`https://${expectedKey}`), { ok: true, key: expectedKey });
     }
   });
 
   test('strips every listed tracking param', () => {
-    for (const pattern of TRACKING_PARAMS) {
-      const name = pattern.replace('*', 'anything');
+    for (const trackingPattern of TRACKING_PARAMS) {
+      const paramName = trackingPattern.replace('*', 'anything');
 
-      assert.deepEqual(normalizeUrl(`https://example.com/?${name}=1&id=2`), { ok: true, key: 'example.com?id=2' });
+      assert.deepEqual(normalizeUrl(`https://example.com/?${paramName}=1&id=2`), { ok: true, key: 'example.com?id=2' });
     }
   });
 });

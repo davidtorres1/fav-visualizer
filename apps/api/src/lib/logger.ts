@@ -6,21 +6,21 @@ export const REDACTED_KEYS = ['authorization', 'cookie', 'set-cookie', 'token', 
 
 // pino can't redact a key at any depth, so list it at each depth up to 3:
 // `req.headers.authorization` is depth 2, `err.config.headers.cookie` is depth 3.
-const redactPaths = REDACTED_KEYS.flatMap((key) =>
-  [0, 1, 2, 3].map((depth) => '*.'.repeat(depth) + `["${key}"]`),
+const redactPaths = REDACTED_KEYS.flatMap((redactedKey) =>
+  [0, 1, 2, 3].map((nestingDepth) => '*.'.repeat(nestingDepth) + `["${redactedKey}"]`),
 );
 
-export function loggerOptions(config: Pick<Config, 'LOG_LEVEL'>): LoggerOptions {
+export function loggerOptions(logConfig: Pick<Config, 'LOG_LEVEL'>): LoggerOptions {
   return {
-    level: config.LOG_LEVEL,
+    level: logConfig.LOG_LEVEL,
     redact: { paths: redactPaths, censor: '[Redacted]' },
   };
 }
 
 /** One logger per process; Fastify gets it as `loggerInstance` (1.11). */
 export function createLogger(
-  config: Pick<Config, 'LOG_LEVEL'>,
-  destination?: DestinationStream,
+  logConfig: Pick<Config, 'LOG_LEVEL'>,
+  logDestination?: DestinationStream,
 ): Logger {
-  return destination ? pino(loggerOptions(config), destination) : pino(loggerOptions(config));
+  return logDestination ? pino(loggerOptions(logConfig), logDestination) : pino(loggerOptions(logConfig));
 }

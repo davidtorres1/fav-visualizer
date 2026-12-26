@@ -7,10 +7,10 @@ describe('error catalog', () => {
   test('every ErrorCode has an HTTP error status', () => {
     assert.ok(ERROR_CODES.length > 0);
 
-    for (const code of ERROR_CODES) {
-      const status = ERROR_STATUS[code];
+    for (const errorCode of ERROR_CODES) {
+      const httpStatus = ERROR_STATUS[errorCode];
 
-      assert.ok(Number.isInteger(status) && status >= 400 && status < 600, `${code} → ${status}`);
+      assert.ok(Number.isInteger(httpStatus) && httpStatus >= 400 && httpStatus < 600, `${errorCode} → ${httpStatus}`);
     }
   });
 
@@ -38,7 +38,7 @@ describe('error catalog', () => {
   });
 
   test('ErrorCodeSchema accepts every code and nothing else', () => {
-    for (const code of ERROR_CODES) assert.ok(Value.Check(ErrorCodeSchema, code), code);
+    for (const errorCode of ERROR_CODES) assert.ok(Value.Check(ErrorCodeSchema, errorCode), errorCode);
 
     assert.equal(Value.Check(ErrorCodeSchema, 'TEAPOT'), false);
   });
@@ -65,11 +65,11 @@ describe('ErrorEnvelope', () => {
   });
 
   test('rejects an unknown code, a missing requestId and extra fields', () => {
-    const error = { code: 'NOT_FOUND', message: 'Not found.', requestId: 'req-1' };
+    const validErrorBody = { code: 'NOT_FOUND', message: 'Not found.', requestId: 'req-1' };
 
-    assert.equal(Value.Check(ErrorEnvelope, { error: { ...error, code: 'NOPE' } }), false);
+    assert.equal(Value.Check(ErrorEnvelope, { error: { ...validErrorBody, code: 'NOPE' } }), false);
     assert.equal(Value.Check(ErrorEnvelope, { error: { code: 'NOT_FOUND', message: 'x' } }), false);
-    assert.equal(Value.Check(ErrorEnvelope, { error: { ...error, stack: 'at …' } }), false);
-    assert.equal(Value.Check(ErrorEnvelope, { error, status: 404 }), false);
+    assert.equal(Value.Check(ErrorEnvelope, { error: { ...validErrorBody, stack: 'at …' } }), false);
+    assert.equal(Value.Check(ErrorEnvelope, { error: validErrorBody, status: 404 }), false);
   });
 });

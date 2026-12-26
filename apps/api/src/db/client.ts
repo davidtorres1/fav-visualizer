@@ -7,18 +7,18 @@ const INT8_OID = 20;
 const int8AsNumber: PostgresType<number> = {
   to: INT8_OID,
   from: [INT8_OID],
-  serialize: (value) => String(value),
-  parse: (raw: string) => {
-    const value = Number(raw);
+  serialize: (numericValue) => String(numericValue),
+  parse: (int8Text: string) => {
+    const parsedNumber = Number(int8Text);
 
     // Fail loudly instead of rounding: ids and counts must stay exact.
-    if (!Number.isSafeInteger(value)) throw new RangeError(`int8 ${raw} doesn't fit a number`);
+    if (!Number.isSafeInteger(parsedNumber)) throw new RangeError(`int8 ${int8Text} doesn't fit a number`);
 
-    return value;
+    return parsedNumber;
   },
 };
 
-const types = { bigint: int8AsNumber };
+const dbTypeParsers = { bigint: int8AsNumber };
 type DbTypes = { bigint: number };
 
 /** The pool: the only handle that can `begin`, `listen` and `end`. Services hold it. */
@@ -33,10 +33,10 @@ export type Db = ISql<DbTypes>;
 export type AppName = 'fav-api' | 'fav-worker';
 
 /** One pool per process (TD §4.1). */
-export function createDb(config: Pick<Config, 'DATABASE_URL'>, appName: AppName): DbPool {
-  return postgres(config.DATABASE_URL, {
+export function createDb(dbConfig: Pick<Config, 'DATABASE_URL'>, appName: AppName): DbPool {
+  return postgres(dbConfig.DATABASE_URL, {
     transform: postgres.camel,
-    types,
+    types: dbTypeParsers,
     connection: {
       application_name: appName,
       statement_timeout: 10_000,

@@ -9,16 +9,16 @@ test('escapes backslash, percent and underscore', () => {
   assert.equal(escapeLike('plain text'), 'plain text');
 });
 
-const db = createDb(testDbConfig, 'fav-api');
+const testDbPool = createDb(testDbConfig, 'fav-api');
 
-after(() => db.end());
+after(() => testDbPool.end());
 
 test('escaped input matches literally in a LIKE pattern', async () => {
-  const pattern = `%${escapeLike('50%_off\\')}%`;
+  const likePattern = `%${escapeLike('50%_off\\')}%`;
 
-  const [row] = await db<{ literal: boolean; wildcard: boolean }[]>`
-    select 'get 50%_off\\ now' like ${pattern} as literal,
-           'get 50 x off\\ now' like ${pattern} as wildcard`;
+  const [resultRow] = await testDbPool<{ literal: boolean; wildcard: boolean }[]>`
+    select 'get 50%_off\\ now' like ${likePattern} as literal,
+           'get 50 x off\\ now' like ${likePattern} as wildcard`;
 
-  assert.deepEqual({ ...row }, { literal: true, wildcard: false });
+  assert.deepEqual({ ...resultRow }, { literal: true, wildcard: false });
 });

@@ -21,45 +21,47 @@ export class ConfigError extends Error {
  * Validates env vars against the schema (TD §6 rule 4). Call once at startup;
  * on failure the error lists every bad or missing key and the process exits.
  */
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  // Only the keys we know: env holds the whole shell environment.
-  const raw: Record<string, unknown> = {};
+export function loadConfig(processEnv: NodeJS.ProcessEnv = process.env): Config {
+  // Only the keys we know: processEnv holds the whole shell environment.
+  const knownEnvValues: Record<string, unknown> = {};
 
-  for (const [key, schema] of Object.entries(ConfigSchema.properties)) {
-    const value = env[key];
+  for (const [envKey, propertySchema] of Object.entries(ConfigSchema.properties)) {
+    const envValue = processEnv[envKey];
 
-    if (value === undefined || value === '') continue;
+    if (envValue === undefined || envValue === '') continue;
 
     // Not Value.Convert: it truncates "80.5" to 80 instead of rejecting it.
-    raw[key] = Type.IsInteger(schema) ? Number(value) : value;
+    knownEnvValues[envKey] = Type.IsInteger(propertySchema) ? Number(envValue) : envValue;
   }
 
-  const config = Value.Default(ConfigSchema, raw);
+  const configWithDefaults = Value.Default(ConfigSchema, knownEnvValues);
 
-  const problems = new Map<string, string>();
+  const problemsByKey = new Map<string, string>();
 
-  for (const error of Value.Errors(ConfigSchema, config)) {
-    if (error.keyword === 'required') {
-      for (const key of error.params.requiredProperties) problems.set(key, 'is required');
+  for (const validationError of Value.Errors(ConfigSchema, configWithDefaults)) {
+    if (validationError.keyword === 'required') {
+      for (const missingKey of validationError.params.requiredProperties) {
+        problemsByKey.set(missingKey, 'is required');
+      }
 
       continue;
     }
 
-    const key = error.instancePath.slice(1);
+    const invalidKey = validationError.instancePath.slice(1);
 
-    const message =
-      error.keyword === 'enum'
-        ? `must be one of ${error.params.allowedValues.join(', ')}`
-        : error.message;
+    const problemMessage =
+      validationError.keyword === 'enum'
+        ? `must be one of ${validationError.params.allowedValues.join(', ')}`
+        : validationError.message;
 
-    if (!problems.has(key)) problems.set(key, message);
+    if (!problemsByKey.has(invalidKey)) problemsByKey.set(invalidKey, problemMessage);
   }
 
-  if (problems.size > 0) {
-    const lines = [...problems].map(([key, message]) => `  ${key}: ${message}`);
+  if (problemsByKey.size > 0) {
+    const problemLines = [...problemsByKey].map(([envKey, problemMessage]) => `  ${envKey}: ${problemMessage}`);
 
-    throw new ConfigError(`Invalid environment:\n${lines.join('\n')}`);
+    throw new ConfigError(`Invalid environment:\n${problemLines.join('\n')}`);
   }
 
-  return Object.freeze(config as Static<typeof ConfigSchema>);
+  return Object.freeze(configWithDefaults as Static<typeof ConfigSchema>);
 }

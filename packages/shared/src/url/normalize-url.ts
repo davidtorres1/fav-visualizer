@@ -25,8 +25,10 @@ export const TRACKING_PARAMS: readonly string[] = [
   'ref_url',
 ];
 
-const exactTracking = new Set(TRACKING_PARAMS.filter((p) => !p.endsWith('*')));
-const prefixTracking = TRACKING_PARAMS.filter((p) => p.endsWith('*')).map((p) => p.slice(0, -1));
+const exactTrackingParams = new Set(TRACKING_PARAMS.filter((trackingParam) => !trackingParam.endsWith('*')));
+const trackingParamPrefixes = TRACKING_PARAMS.filter((trackingParam) => trackingParam.endsWith('*')).map(
+  (trackingParam) => trackingParam.slice(0, -1),
+);
 
 export type NormalizeUrlFailure = 'invalid' | 'unsupported_scheme';
 
@@ -42,66 +44,76 @@ export type NormalizeUrlResult = { ok: true; key: string } | { ok: false; reason
  * - tracking params (`TRACKING_PARAMS`) and empty params dropped, the rest sorted
  *   by name. Repeated names keep their relative order.
  */
-export function normalizeUrl(input: string): NormalizeUrlResult {
-  const url = URL.parse(input.trim());
+export function normalizeUrl(rawUrl: string): NormalizeUrlResult {
+  const parsedUrl = URL.parse(rawUrl.trim());
 
-  if (!url) return { ok: false, reason: 'invalid' };
+  if (!parsedUrl) return { ok: false, reason: 'invalid' };
 
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
     return { ok: false, reason: 'unsupported_scheme' };
   }
 
-  let host = url.hostname.replace(/\.$/, '');
+  let normalizedHost = parsedUrl.hostname.replace(/\.$/, '');
 
-  if (host.startsWith('www.') && host.indexOf('.', 4) !== -1) host = host.slice(4);
+  if (normalizedHost.startsWith('www.') && normalizedHost.indexOf('.', 4) !== -1) {
+    normalizedHost = normalizedHost.slice(4);
+  }
 
-  if (url.port) host += `:${url.port}`;
+  if (parsedUrl.port) normalizedHost += `:${parsedUrl.port}`;
 
-  const path = normalizeEscapes(url.pathname).replace(/\/+$/, '');
-  const query = normalizeQuery(url.search.slice(1));
+  const normalizedPath = normalizeEscapes(parsedUrl.pathname).replace(/\/+$/, '');
+  const normalizedQuery = normalizeQuery(parsedUrl.search.slice(1));
 
-  return { ok: true, key: host + path + (query ? `?${query}` : '') };
+  return { ok: true, key: normalizedHost + normalizedPath + (normalizedQuery ? `?${normalizedQuery}` : '') };
 }
 
-function normalizeQuery(search: string): string {
-  const params = search
+function normalizeQuery(rawQuery: string): string {
+  const keptParams = rawQuery
     .split('&')
-    .filter((pair) => pair !== '')
-    .map((pair) => {
-      const normalized = normalizeEscapes(pair);
+    .filter((rawPair) => rawPair !== '')
+    .map((rawPair) => {
+      const normalizedPair = normalizeEscapes(rawPair);
 
-      const eq = normalized.indexOf('=');
+      const equalsIndex = normalizedPair.indexOf('=');
 
-      return { name: eq === -1 ? normalized : normalized.slice(0, eq), pair: normalized };
+      return {
+        paramName: equalsIndex === -1 ? normalizedPair : normalizedPair.slice(0, equalsIndex),
+        normalizedPair,
+      };
     })
-    .filter(({ name }) => !isTrackingParam(name));
+    .filter(({ paramName }) => !isTrackingParam(paramName));
 
   // Array.prototype.sort is stable, so repeated names keep their order.
-  params.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  keptParams.sort((leftParam, rightParam) =>
+    leftParam.paramName < rightParam.paramName ? -1 : leftParam.paramName > rightParam.paramName ? 1 : 0,
+  );
 
-  return params.map((p) => p.pair).join('&');
+  return keptParams.map((keptParam) => keptParam.normalizedPair).join('&');
 }
 
-function isTrackingParam(name: string): boolean {
-  const lower = safeDecode(name).toLowerCase();
+function isTrackingParam(paramName: string): boolean {
+  const lowercaseName = safeDecode(paramName).toLowerCase();
 
-  return exactTracking.has(lower) || prefixTracking.some((prefix) => lower.startsWith(prefix));
+  return (
+    exactTrackingParams.has(lowercaseName) ||
+    trackingParamPrefixes.some((trackingPrefix) => lowercaseName.startsWith(trackingPrefix))
+  );
 }
 
 // RFC 3986 §6.2.2: escape hex is case-insensitive, and escaped unreserved
 // characters (ALPHA / DIGIT / - . _ ~) mean the same as the characters.
-function normalizeEscapes(s: string): string {
-  return s.replace(/%([0-9a-fA-F]{2})/g, (_, hex: string) => {
-    const char = String.fromCharCode(parseInt(hex, 16));
+function normalizeEscapes(escapedText: string): string {
+  return escapedText.replace(/%([0-9a-fA-F]{2})/g, (_fullMatch, hexDigits: string) => {
+    const decodedChar = String.fromCharCode(parseInt(hexDigits, 16));
 
-    return /[A-Za-z0-9\-._~]/.test(char) ? char : `%${hex.toUpperCase()}`;
+    return /[A-Za-z0-9\-._~]/.test(decodedChar) ? decodedChar : `%${hexDigits.toUpperCase()}`;
   });
 }
 
-function safeDecode(s: string): string {
+function safeDecode(encodedText: string): string {
   try {
-    return decodeURIComponent(s.replace(/\+/g, ' '));
+    return decodeURIComponent(encodedText.replace(/\+/g, ' '));
   } catch {
-    return s;
+    return encodedText;
   }
 }

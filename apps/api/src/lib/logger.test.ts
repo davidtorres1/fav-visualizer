@@ -2,22 +2,22 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createLogger } from './logger.ts';
 
-function capture() {
-  const lines: Record<string, unknown>[] = [];
+function captureLogLines() {
+  const loggedLines: Record<string, unknown>[] = [];
 
-  const destination = {
-    write: (chunk: string) => {
-      lines.push(JSON.parse(chunk) as Record<string, unknown>);
+  const memoryDestination = {
+    write: (jsonLine: string) => {
+      loggedLines.push(JSON.parse(jsonLine) as Record<string, unknown>);
     },
   };
 
-  return { lines, logger: createLogger({ LOG_LEVEL: 'info' }, destination) };
+  return { loggedLines, testLogger: createLogger({ LOG_LEVEL: 'info' }, memoryDestination) };
 }
 
 test('redacts credentials in a logged request', () => {
-  const { lines, logger } = capture();
+  const { loggedLines, testLogger } = captureLogLines();
 
-  logger.info(
+  testLogger.info(
     {
       req: {
         method: 'POST',
@@ -32,29 +32,29 @@ test('redacts credentials in a logged request', () => {
     'request completed',
   );
 
-  const output = JSON.stringify(lines);
+  const serializedLines = JSON.stringify(loggedLines);
 
-  for (const secret of ['dev-token', 'sid=abc', 'hunter2', 'sid=new', 'top-level-token', 'deep']) {
-    assert.ok(!output.includes(secret), `${secret} leaked`);
+  for (const secretValue of ['dev-token', 'sid=abc', 'hunter2', 'sid=new', 'top-level-token', 'deep']) {
+    assert.ok(!serializedLines.includes(secretValue), `${secretValue} leaked`);
   }
 
-  assert.deepEqual(lines[0]?.req, {
+  assert.deepEqual(loggedLines[0]?.req, {
     method: 'POST',
     url: '/v1/auth/login',
     headers: { authorization: '[Redacted]', cookie: '[Redacted]', host: 'localhost' },
     body: { email: 'me@example.com', password: '[Redacted]' },
   });
-  assert.equal(lines[0]?.token, '[Redacted]');
+  assert.equal(loggedLines[0]?.token, '[Redacted]');
 });
 
 test('respects the configured level', () => {
-  const { lines, logger } = capture();
+  const { loggedLines, testLogger } = captureLogLines();
 
-  logger.debug('hidden');
-  logger.info('shown');
+  testLogger.debug('hidden');
+  testLogger.info('shown');
 
   assert.deepEqual(
-    lines.map((line) => line.msg),
+    loggedLines.map((loggedLine) => loggedLine.msg),
     ['shown'],
   );
 });

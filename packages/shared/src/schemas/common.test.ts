@@ -4,7 +4,7 @@ import type { TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 import { DateTime, HttpUrl, PageQuery, Paginated, Title, Uuid } from './common.ts';
 
-const cases: [name: string, schema: TSchema, valid: unknown[], invalid: unknown[]][] = [
+const schemaCases: [schemaName: string, testedSchema: TSchema, validValues: unknown[], invalidValues: unknown[]][] = [
   [
     'Uuid',
     Uuid,
@@ -45,17 +45,17 @@ const cases: [name: string, schema: TSchema, valid: unknown[], invalid: unknown[
   ],
 ];
 
-for (const [name, schema, valid, invalid] of cases) {
-  describe(name, () => {
-    for (const value of valid) {
-      test(`accepts ${JSON.stringify(value).slice(0, 60)}`, () => {
-        assert.ok(Value.Check(schema, value));
+for (const [schemaName, testedSchema, validValues, invalidValues] of schemaCases) {
+  describe(schemaName, () => {
+    for (const validValue of validValues) {
+      test(`accepts ${JSON.stringify(validValue).slice(0, 60)}`, () => {
+        assert.ok(Value.Check(testedSchema, validValue));
       });
     }
 
-    for (const value of invalid) {
-      test(`rejects ${JSON.stringify(value).slice(0, 60)}`, () => {
-        assert.equal(Value.Check(schema, value), false);
+    for (const invalidValue of invalidValues) {
+      test(`rejects ${JSON.stringify(invalidValue).slice(0, 60)}`, () => {
+        assert.equal(Value.Check(testedSchema, invalidValue), false);
       });
     }
   });

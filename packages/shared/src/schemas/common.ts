@@ -18,10 +18,10 @@ export const Title = Type.String({ maxLength: 1000 });
 export type Title = Static<typeof Title>;
 
 /** One page of a list endpoint. `nextCursor` is null on the last page. */
-export const Paginated = <T extends TSchema>(item: T) =>
+export const Paginated = <ItemSchema extends TSchema>(itemSchema: ItemSchema) =>
   Type.Object(
     {
-      items: Type.Array(item),
+      items: Type.Array(itemSchema),
       nextCursor: Type.Union([Type.String(), Type.Null()]),
     },
     { additionalProperties: false },

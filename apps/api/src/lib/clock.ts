@@ -8,21 +8,21 @@ export const systemClock: Clock = {
 };
 
 export interface FakeClock extends Clock {
-  advance(ms: number): void;
-  set(time: Date | string): void;
+  advance(elapsedMs: number): void;
+  set(newTime: Date | string): void;
 }
 
-export function createFakeClock(start: Date | string = '2026-01-01T00:00:00Z'): FakeClock {
-  let current = new Date(start).getTime();
+export function createFakeClock(startTime: Date | string = '2026-01-01T00:00:00Z'): FakeClock {
+  let currentMs = new Date(startTime).getTime();
 
   return {
     // A fresh Date each call, so callers can't mutate the clock's time.
-    now: () => new Date(current),
-    advance: (ms) => {
-      current += ms;
+    now: () => new Date(currentMs),
+    advance: (elapsedMs) => {
+      currentMs += elapsedMs;
     },
-    set: (time) => {
-      current = new Date(time).getTime();
+    set: (newTime) => {
+      currentMs = new Date(newTime).getTime();
     },
   };
 }

@@ -1,4 +1,4 @@
-import { parse } from 'tldts';
+import { parse as parseDomain } from 'tldts';
 
 /**
  * The registrable domain (eTLD+1) of an http(s) URL, used for grouping and
@@ -7,12 +7,12 @@ import { parse } from 'tldts';
  * registrable domain (IPs, `localhost`) return the host itself. Returns null
  * for input that isn't an http(s) URL.
  */
-export function registrableDomain(input: string): string | null {
-  const url = URL.parse(input.trim());
+export function registrableDomain(rawUrl: string): string | null {
+  const parsedUrl = URL.parse(rawUrl.trim());
 
-  if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) return null;
+  if (!parsedUrl || (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:')) return null;
 
-  const host = url.hostname.replace(/\.$/, '');
+  const bareHostname = parsedUrl.hostname.replace(/\.$/, '');
 
-  return parse(host, { allowPrivateDomains: true }).domain ?? host;
+  return parseDomain(bareHostname, { allowPrivateDomains: true }).domain ?? bareHostname;
 }

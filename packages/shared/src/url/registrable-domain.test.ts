@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { registrableDomain } from './registrable-domain.ts';
 
-const cases: [input: string, domain: string | null][] = [
+const domainCases: [rawUrl: string, expectedDomain: string | null][] = [
   ['https://example.com/a', 'example.com'],
   ['https://www.example.com/', 'example.com'],
   ['https://a.b.example.com/', 'example.com'],
@@ -21,9 +21,9 @@ const cases: [input: string, domain: string | null][] = [
 ];
 
 describe('registrableDomain', () => {
-  for (const [input, domain] of cases) {
-    test(`${JSON.stringify(input)} → ${domain}`, () => {
-      assert.equal(registrableDomain(input), domain);
+  for (const [rawUrl, expectedDomain] of domainCases) {
+    test(`${JSON.stringify(rawUrl)} → ${expectedDomain}`, () => {
+      assert.equal(registrableDomain(rawUrl), expectedDomain);
     });
   }
 });

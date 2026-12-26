@@ -8,16 +8,16 @@ test('newId returns a UUID v7', () => {
 
 test('newId values sort by creation time, also within one millisecond', () => {
   // Many ids land in the same millisecond, which is where ordering can break.
-  const ids = Array.from({ length: 10_000 }, () => newId());
+  const generatedIds = Array.from({ length: 10_000 }, () => newId());
 
-  assert.deepEqual(ids.toSorted(), ids);
-  assert.equal(new Set(ids).size, ids.length);
+  assert.deepEqual(generatedIds.toSorted(), generatedIds);
+  assert.equal(new Set(generatedIds).size, generatedIds.length);
 });
 
 test('newId embeds the current time', () => {
-  const before = Date.now();
+  const msBefore = Date.now();
 
-  const ms = parseInt(newId().replaceAll('-', '').slice(0, 12), 16);
+  const embeddedMs = parseInt(newId().replaceAll('-', '').slice(0, 12), 16);
 
-  assert.ok(ms >= before && ms <= Date.now());
+  assert.ok(embeddedMs >= msBefore && embeddedMs <= Date.now());
 });

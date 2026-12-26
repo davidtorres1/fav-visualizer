@@ -5,17 +5,22 @@ import type { ERROR_STATUS, ErrorCode } from '@fav/shared';
  * turns it into the envelope. `status` must match the code's entry in
  * `ERROR_STATUS`, which the compiler checks.
  */
-export class AppError<C extends ErrorCode = ErrorCode> extends Error {
+export class AppError<SpecificCode extends ErrorCode = ErrorCode> extends Error {
   override name = 'AppError';
-  readonly code: C;
-  readonly status: (typeof ERROR_STATUS)[C];
+  readonly code: SpecificCode;
+  readonly status: (typeof ERROR_STATUS)[SpecificCode];
   readonly details: unknown;
 
-  constructor(code: C, status: (typeof ERROR_STATUS)[C], message: string, details?: unknown) {
-    super(message);
+  constructor(
+    errorCode: SpecificCode,
+    httpStatus: (typeof ERROR_STATUS)[SpecificCode],
+    errorMessage: string,
+    errorDetails?: unknown,
+  ) {
+    super(errorMessage);
 
-    this.code = code;
-    this.status = status;
-    this.details = details;
+    this.code = errorCode;
+    this.status = httpStatus;
+    this.details = errorDetails;
   }
 }
