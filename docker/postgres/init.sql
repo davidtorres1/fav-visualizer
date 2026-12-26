@@ -17,8 +17,10 @@ create role fav_app login password 'fav_app';
 
 alter default privileges for role fav_owner
   grant select, insert, update, delete on tables to fav_app;
+
 alter default privileges for role fav_owner
   grant usage, select on sequences to fav_app;
+
 -- Schemas fav_owner creates later (pg-boss's pgboss) are usable by fav_app too.
 alter default privileges for role fav_owner
   grant usage on schemas to fav_app;

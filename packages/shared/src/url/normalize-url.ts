@@ -44,13 +44,17 @@ export type NormalizeUrlResult = { ok: true; key: string } | { ok: false; reason
  */
 export function normalizeUrl(input: string): NormalizeUrlResult {
   const url = URL.parse(input.trim());
+
   if (!url) return { ok: false, reason: 'invalid' };
+
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return { ok: false, reason: 'unsupported_scheme' };
   }
 
   let host = url.hostname.replace(/\.$/, '');
+
   if (host.startsWith('www.') && host.indexOf('.', 4) !== -1) host = host.slice(4);
+
   if (url.port) host += `:${url.port}`;
 
   const path = normalizeEscapes(url.pathname).replace(/\/+$/, '');
@@ -65,18 +69,22 @@ function normalizeQuery(search: string): string {
     .filter((pair) => pair !== '')
     .map((pair) => {
       const normalized = normalizeEscapes(pair);
+
       const eq = normalized.indexOf('=');
+
       return { name: eq === -1 ? normalized : normalized.slice(0, eq), pair: normalized };
     })
     .filter(({ name }) => !isTrackingParam(name));
 
   // Array.prototype.sort is stable, so repeated names keep their order.
   params.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
   return params.map((p) => p.pair).join('&');
 }
 
 function isTrackingParam(name: string): boolean {
   const lower = safeDecode(name).toLowerCase();
+
   return exactTracking.has(lower) || prefixTracking.some((prefix) => lower.startsWith(prefix));
 }
 
@@ -85,6 +93,7 @@ function isTrackingParam(name: string): boolean {
 function normalizeEscapes(s: string): string {
   return s.replace(/%([0-9a-fA-F]{2})/g, (_, hex: string) => {
     const char = String.fromCharCode(parseInt(hex, 16));
+
     return /[A-Za-z0-9\-._~]/.test(char) ? char : `%${hex.toUpperCase()}`;
   });
 }

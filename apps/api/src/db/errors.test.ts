@@ -7,23 +7,28 @@ import { createDb, type Db } from './client.ts';
 import { mapDbErrors, withTxRetry } from './errors.ts';
 
 const db = createDb(testDbConfig, 'fav-api');
+
 after(() => db.end());
 
 describe('mapDbErrors', () => {
   let conn: ReservedSql<{ bigint: number }>;
+
   const map = {
     tags_name_uq: () => new AppError('TAG_EXISTS', 409, 'A tag with this name already exists.'),
   };
 
   before(async () => {
     conn = await db.reserve();
+
     await conn`
       create temporary table tags (
         name text constraint tags_name_uq unique,
         slug text constraint tags_slug_uq unique
       )`;
+
     await conn`insert into tags (name, slug) values ('css', 'css')`;
   });
+
   after(() => conn.release());
 
   test('turns a violation of a mapped constraint into its AppError', async () => {
@@ -49,6 +54,7 @@ describe('mapDbErrors', () => {
 
   test('returns the result when nothing fails', async () => {
     const rows = await mapDbErrors(conn<{ name: string }[]>`select name from tags`, map);
+
     assert.deepEqual(
       rows.map((row) => row.name),
       ['css'],
@@ -65,53 +71,66 @@ describe('withTxRetry', () => {
 
   test('retries a serialization failure', async () => {
     let calls = 0;
+
     const result = await withTxRetry(() =>
       db.begin(async (tx) => {
         calls++;
+
         if (calls === 1) await failWith(tx, 'serialization_failure');
+
         return 'committed';
       }),
     );
+
     assert.equal(result, 'committed');
     assert.equal(calls, 2);
   });
 
   test('retries a deadlock', async () => {
     let calls = 0;
+
     await withTxRetry(() =>
       db.begin(async (tx) => {
         calls++;
+
         if (calls === 1) await failWith(tx, 'deadlock_detected');
       }),
     );
+
     assert.equal(calls, 2);
   });
 
   test('gives up after 3 attempts', async () => {
     let calls = 0;
+
     await assert.rejects(
       withTxRetry(() =>
         db.begin(async (tx) => {
           calls++;
+
           await failWith(tx, 'serialization_failure');
         }),
       ),
       (error) => error instanceof PostgresError && error.code === '40001',
     );
+
     assert.equal(calls, 3);
   });
 
   test('does not retry other errors', async () => {
     let calls = 0;
+
     await assert.rejects(
       withTxRetry(() =>
         db.begin(async (tx) => {
           calls++;
+
           await tx`select 1 / 0`;
         }),
       ),
       (error) => error instanceof PostgresError && error.code === '22012',
     );
+
     assert.equal(calls, 1);
   });
 });

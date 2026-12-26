@@ -9,8 +9,10 @@ import { parse } from 'tldts';
  */
 export function registrableDomain(input: string): string | null {
   const url = URL.parse(input.trim());
+
   if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) return null;
 
   const host = url.hostname.replace(/\.$/, '');
+
   return parse(host, { allowPrivateDomains: true }).domain ?? host;
 }

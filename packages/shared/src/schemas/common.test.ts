@@ -52,6 +52,7 @@ for (const [name, schema, valid, invalid] of cases) {
         assert.ok(Value.Check(schema, value));
       });
     }
+
     for (const value of invalid) {
       test(`rejects ${JSON.stringify(value).slice(0, 60)}`, () => {
         assert.equal(Value.Check(schema, value), false);

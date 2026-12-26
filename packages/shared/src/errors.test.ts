@@ -6,8 +6,10 @@ import { ERROR_CODES, ERROR_STATUS, ErrorCodeSchema, ErrorEnvelope } from './err
 describe('error catalog', () => {
   test('every ErrorCode has an HTTP error status', () => {
     assert.ok(ERROR_CODES.length > 0);
+
     for (const code of ERROR_CODES) {
       const status = ERROR_STATUS[code];
+
       assert.ok(Number.isInteger(status) && status >= 400 && status < 600, `${code} → ${status}`);
     }
   });
@@ -37,6 +39,7 @@ describe('error catalog', () => {
 
   test('ErrorCodeSchema accepts every code and nothing else', () => {
     for (const code of ERROR_CODES) assert.ok(Value.Check(ErrorCodeSchema, code), code);
+
     assert.equal(Value.Check(ErrorCodeSchema, 'TEAPOT'), false);
   });
 });
@@ -53,6 +56,7 @@ describe('ErrorEnvelope', () => {
         },
       }),
     );
+
     assert.ok(
       Value.Check(ErrorEnvelope, {
         error: { code: 'INTERNAL', message: 'Something went wrong.', requestId: 'req-1' },
@@ -62,6 +66,7 @@ describe('ErrorEnvelope', () => {
 
   test('rejects an unknown code, a missing requestId and extra fields', () => {
     const error = { code: 'NOT_FOUND', message: 'Not found.', requestId: 'req-1' };
+
     assert.equal(Value.Check(ErrorEnvelope, { error: { ...error, code: 'NOPE' } }), false);
     assert.equal(Value.Check(ErrorEnvelope, { error: { code: 'NOT_FOUND', message: 'x' } }), false);
     assert.equal(Value.Check(ErrorEnvelope, { error: { ...error, stack: 'at …' } }), false);

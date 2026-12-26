@@ -7,7 +7,9 @@ const DATABASE_URL = 'postgres://fav_app:fav_app@localhost:5433/fav';
 function configErrorMatching(...patterns: RegExp[]) {
   return (error: unknown) => {
     assert.ok(error instanceof ConfigError);
+
     for (const pattern of patterns) assert.match(error.message, pattern);
+
     return true;
   };
 }
@@ -18,7 +20,9 @@ describe('loadConfig', () => {
       { ...loadConfig({ DATABASE_URL }) },
       { NODE_ENV: 'development', HOST: '127.0.0.1', PORT: 3000, LOG_LEVEL: 'info', DATABASE_URL },
     );
+
     const config = loadConfig({ DATABASE_URL, PORT: '8080', LOG_LEVEL: 'debug', NODE_ENV: 'test' });
+
     assert.equal(config.PORT, 8080);
     assert.equal(config.LOG_LEVEL, 'debug');
     assert.equal(config.NODE_ENV, 'test');
@@ -26,6 +30,7 @@ describe('loadConfig', () => {
 
   test('ignores unrelated env vars and treats empty values as unset', () => {
     const config = loadConfig({ DATABASE_URL, PORT: '', HOME: '/home/me' });
+
     assert.equal(config.PORT, 3000);
     assert.equal('HOME' in config, false);
   });

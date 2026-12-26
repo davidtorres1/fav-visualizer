@@ -10,8 +10,10 @@ const int8AsNumber: PostgresType<number> = {
   serialize: (value) => String(value),
   parse: (raw: string) => {
     const value = Number(raw);
+
     // Fail loudly instead of rounding: ids and counts must stay exact.
     if (!Number.isSafeInteger(value)) throw new RangeError(`int8 ${raw} doesn't fit a number`);
+
     return value;
   },
 };

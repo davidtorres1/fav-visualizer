@@ -13,7 +13,9 @@ export async function mapDbErrors<T>(query: PromiseLike<T>, map: ConstraintMap):
     return await query;
   } catch (error) {
     const name = error instanceof PostgresError ? error.constraint_name : undefined;
+
     if (name !== undefined && Object.hasOwn(map, name)) throw map[name]!(error as PostgresError);
+
     throw error;
   }
 }
@@ -35,6 +37,7 @@ export async function withTxRetry<T>(fn: () => PromiseLike<T>, attempts = 3): Pr
       return await fn();
     } catch (error) {
       if (attempt >= attempts || !isRetryable(error)) throw error;
+
       // A short, jittered pause so the competing transaction can finish.
       await sleep(attempt * 10 + Math.random() * 20);
     }

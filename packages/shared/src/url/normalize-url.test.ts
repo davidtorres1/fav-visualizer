@@ -115,6 +115,7 @@ describe('normalizeUrl', () => {
   test('strips every listed tracking param', () => {
     for (const pattern of TRACKING_PARAMS) {
       const name = pattern.replace('*', 'anything');
+
       assert.deepEqual(normalizeUrl(`https://example.com/?${name}=1&id=2`), { ok: true, key: 'example.com?id=2' });
     }
   });

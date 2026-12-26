@@ -13,6 +13,7 @@ export class AppError<C extends ErrorCode = ErrorCode> extends Error {
 
   constructor(code: C, status: (typeof ERROR_STATUS)[C], message: string, details?: unknown) {
     super(message);
+
     this.code = code;
     this.status = status;
     this.details = details;
