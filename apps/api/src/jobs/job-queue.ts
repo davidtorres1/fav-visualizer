@@ -17,7 +17,7 @@ export interface NewJob<JobData> {
   startAfter?: Date;
   /** Higher goes first. 0 by default. */
   priority?: number;
-  /** For queues with `isOneAtATimePerKey`. */
+  /** For queues with a `policy`. */
   singletonKey?: string;
 }
 
@@ -69,10 +69,10 @@ export function createJobQueue<Payloads = JobPayloads>(
 
     await boss.createQueue(DEAD_LETTER_QUEUE);
 
-    for (const [queueName, { options, isOneAtATimePerKey }] of definitionEntries) {
+    for (const [queueName, { options, policy = 'standard' }] of definitionEntries) {
       const queueOptions = { ...options, deadLetter: DEAD_LETTER_QUEUE };
 
-      await boss.createQueue(queueName, { ...queueOptions, policy: isOneAtATimePerKey ? 'singleton' : 'standard' });
+      await boss.createQueue(queueName, { ...queueOptions, policy });
 
       // For one that existed already, with older options.
       await boss.updateQueue(queueName, queueOptions);

@@ -13,6 +13,12 @@ export interface TagsServiceDeps {
   notifier: Notifier;
 }
 
+/** What the user decided about the tags of a bookmark, which the LLM has to respect. */
+export interface ChosenTags {
+  userTagIds: Set<string>;
+  excludedTagIds: Set<string>;
+}
+
 export type TagsService = ReturnType<typeof createTagsService>;
 
 /** The vocabulary, and the tags the user sets by hand (TD §3 "tags"). All changes wait for each other. */
@@ -183,6 +189,43 @@ export function createTagsService({ db, clock, notifier }: TagsServiceDeps) {
           await notifier.notify(transaction, { type: 'bookmarks_changed', ids: [bookmarkId] });
         }
       });
+    },
+
+    /** Every tag, the blocked ones too. */
+    async readVocabulary(transaction: Db): Promise<TagRow[]> {
+      return tagsRepo(transaction).list();
+    },
+
+    /** For each of the bookmarks. */
+    async readChosenTags(transaction: Db, bookmarkIds: string[]): Promise<Map<string, ChosenTags>> {
+      const chosenTags = new Map<string, ChosenTags>(
+        bookmarkIds.map((bookmarkId) => [bookmarkId, { userTagIds: new Set(), excludedTagIds: new Set() }]),
+      );
+
+      const repo = tagsRepo(transaction);
+
+      for (const { bookmarkId, tagId } of await repo.listUserTags(bookmarkIds)) {
+        chosenTags.get(bookmarkId)?.userTagIds.add(tagId);
+      }
+
+      for (const { bookmarkId, tagId } of await repo.listExclusions(bookmarkIds)) {
+        chosenTags.get(bookmarkId)?.excludedTagIds.add(tagId);
+      }
+
+      return chosenTags;
+    },
+
+    async createLlmTags(transaction: Db, newTags: { id: string; name: string }[]) {
+      await tagsRepo(transaction).insert(newTags, 'llm', clock.now());
+    },
+
+    /** Of all the bookmarks, also those without a new link. */
+    async replaceLlmTags(transaction: Db, bookmarkIds: string[], tagLinks: { bookmarkId: string; tagId: string }[]) {
+      const repo = tagsRepo(transaction);
+
+      await repo.deleteLlmLinks(bookmarkIds);
+
+      await repo.insertLlmLinks(tagLinks, clock.now());
     },
 
     /** For a bookmark that is being created. The caller holds `lockBookmarkWrites`. */

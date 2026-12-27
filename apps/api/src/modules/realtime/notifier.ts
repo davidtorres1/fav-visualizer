@@ -9,6 +9,7 @@ export type RealtimeEvent =
   /** Without ids: too many to list, or not known which. */
   | { type: 'bookmarks_changed'; ids: string[] }
   | { type: 'devices_changed' }
+  | { type: 'tagging_progress'; pending: number; done: number }
   /** The sockets of this browser or login have to close. */
   | { type: 'device_revoked'; deviceId: string }
   | { type: 'session_ended'; sessionHash: string };

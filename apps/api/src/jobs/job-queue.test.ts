@@ -12,6 +12,7 @@ interface TestPayloads {
   greet: { name: string };
   nightly: object;
   visit: { host: string };
+  tidy: object;
 }
 
 const { db, url, close: closeTestDb } = await cloneTemplate();
@@ -26,7 +27,8 @@ const createTestQueue = (appName: 'fav-api' | 'fav-worker', retryLimit = 2) =>
     definitions: {
       greet: { options: { retryLimit, retryDelay: 0 }, concurrency: 2 },
       nightly: { options: TRANSIENT_RETRIES, concurrency: 1, cron: '0 3 * * *' },
-      visit: { options: {}, isOneAtATimePerKey: true, concurrency: 3 },
+      visit: { options: {}, policy: 'singleton', concurrency: 3 },
+      tidy: { options: {}, policy: 'stately', concurrency: 1 },
     },
   });
 
@@ -197,7 +199,7 @@ test('after a failed start, the next job tries again', async () => {
   const failingQueue = createJobQueue<TestPayloads>('fav-api', {
     config: { DATABASE_URL: url },
     logger,
-    definitions: { greet: { options: {}, concurrency: 1 }, nightly: { options: {}, concurrency: 1 }, visit: { options: {}, concurrency: 1 } },
+    definitions: { greet: { options: {}, concurrency: 1 }, nightly: { options: {}, concurrency: 1 }, visit: { options: {}, concurrency: 1 }, tidy: { options: {}, concurrency: 1 } },
   });
 
   await db`update pgboss.version set version = 1`;
@@ -213,4 +215,47 @@ test('after a failed start, the next job tries again', async () => {
   await failingQueue.start();
 
   await failingQueue.stop();
+});
+
+test('of a stately queue, one job runs and at most one waits', async () => {
+  const lateQueue = createTestQueue('fav-worker');
+
+  after(async () => {
+    await lateQueue.stop();
+  });
+
+  await db.begin(async (transaction) => {
+    for (let jobCount = 0; jobCount < 5; jobCount++) {
+      await apiQueue.enqueue(transaction, 'tidy', [{ data: {} }]);
+    }
+  });
+
+  const runs = { current: 0, most: 0, total: 0 };
+
+  await lateQueue.work({
+    tidy: async () => {
+      runs.current++;
+
+      runs.total++;
+
+      runs.most = Math.max(runs.most, runs.current);
+
+      // While it runs, as the tagging does.
+      if (runs.total < 3) {
+        await db.begin((transaction) => apiQueue.enqueue(transaction, 'tidy', [{ data: {} }, { data: {} }]));
+      }
+
+      await sleepMs(100);
+
+      runs.current--;
+    },
+  });
+
+  await waitUntil(() => {
+    assert.deepEqual([runs.total, runs.current], [3, 0]);
+  });
+
+  await sleepMs(1_200);
+
+  assert.deepEqual(runs, { current: 0, most: 1, total: 3 });
 });

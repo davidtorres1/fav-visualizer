@@ -11,6 +11,7 @@ import { createJobQueue } from '../../jobs/job-queue.ts';
 import type { FailedFetch, FetchResult } from '../../lib/http-fetcher.ts';
 import { SESSION_COOKIE } from '../../plugins/auth.ts';
 import { createNotifier } from '../realtime/notifier.ts';
+import { createDrainScheduler } from '../tagging/drain-scheduler.ts';
 import { createFetchScheduler } from './fetch-scheduler.ts';
 import { fetchContentJob } from './jobs.ts';
 import type { FetchedContent } from './repo.ts';
@@ -19,6 +20,10 @@ import { createContentService } from './service.ts';
 const testApp = await buildTestApp();
 
 const { app, db, databaseUrl, clock, enqueuedJobs } = testApp;
+
+const { jobQueue: drainQueue, enqueuedJobs: enqueuedDrains } = createFakeJobQueue();
+
+const drainScheduler = createDrainScheduler({ clock, jobQueue: drainQueue });
 
 const PAGE_URL = 'https://page.example/post';
 
@@ -36,7 +41,7 @@ const failedFetch = (errorKind: FailedFetch['errorKind']): FailedFetch => ({
 async function runJob(bookmarkId: string, fetchResult: FetchResult, { isLast = false } = {}) {
   const { httpFetcher, fetchedUrls } = createFakeFetcher(fetchResult);
 
-  const contentService = createContentService({ db, clock, notifier: createNotifier(), httpFetcher });
+  const contentService = createContentService({ db, clock, notifier: createNotifier(), httpFetcher, drainScheduler });
 
   await fetchContentJob(contentService)({ bookmarkId }, { isLast });
 
@@ -184,6 +189,7 @@ describe('fetching', () => {
     const bookmarkId = await createBookmark(db);
 
     const contentService = createContentService({
+      drainScheduler,
       db,
       clock,
       notifier: createNotifier(),
@@ -223,6 +229,7 @@ describe('fetching', () => {
     const bookmarkId = await createBookmark(db);
 
     const contentService = createContentService({
+      drainScheduler,
       db,
       clock,
       notifier: createNotifier(),
@@ -330,6 +337,7 @@ describe('scheduling', () => {
 
     try {
       const contentService = createContentService({
+        drainScheduler,
         db,
         clock,
         notifier: createNotifier(),
@@ -368,4 +376,14 @@ describe('scheduling', () => {
       await jobQueue.stop();
     }
   });
+});
+
+test('a page that was read, or could not be, is ready for tagging', async () => {
+  for (const fetchResult of [fetchedPage('<title>A page</title>'), failedFetch('dns')]) {
+    enqueuedDrains.length = 0;
+
+    await runJob(await createBookmark(db), fetchResult);
+
+    assert.deepEqual(enqueuedDrains.map(({ queueName }) => queueName), ['tagging.drain']);
+  }
 });

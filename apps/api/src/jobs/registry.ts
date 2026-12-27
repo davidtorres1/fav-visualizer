@@ -6,6 +6,9 @@ import type { ContentService } from '../modules/content/service.ts';
 import type { CheckScheduler } from '../modules/linkcheck/check-scheduler.ts';
 import { checkLinkJob, scanDueLinksJob } from '../modules/linkcheck/jobs.ts';
 import type { LinkcheckService } from '../modules/linkcheck/service.ts';
+import { drainTaggingJob } from '../modules/tagging/jobs.ts';
+import type { LlmClient } from '../modules/tagging/llm-client.ts';
+import type { TaggingService } from '../modules/tagging/service.ts';
 import { pruneJob, purgeTrashJob } from './maintenance.ts';
 import type { JobPayloads, QueueName } from './queues.ts';
 
@@ -24,6 +27,9 @@ export interface JobHandlerDeps {
   checkScheduler: Pick<CheckScheduler, 'enqueueDue'>;
   linkcheckService: Pick<LinkcheckService, 'checkBookmark'>;
   bookmarksService: Pick<BookmarksService, 'purgeTrashedBefore'>;
+  taggingService: Pick<TaggingService, 'tagNextChunk'>;
+  /** Null without an API key. */
+  llmClient: LlmClient | null;
   db: DbPool;
   clock: Clock;
 }
@@ -41,6 +47,8 @@ export function createJobHandlers({
   contentService,
   checkScheduler,
   linkcheckService,
+  taggingService,
+  llmClient,
   ...maintenanceDeps
 }: JobHandlerDeps): Required<JobHandlers<Pick<JobPayloads, QueueName>>> {
   return {
@@ -48,6 +56,7 @@ export function createJobHandlers({
     'linkcheck.check': checkLinkJob(linkcheckService),
     'linkcheck.scan': scanDueLinksJob(checkScheduler),
     'maintenance.prune': pruneJob(maintenanceDeps),
+    'tagging.drain': drainTaggingJob(taggingService, llmClient),
     'trash.purge': purgeTrashJob(maintenanceDeps),
   };
 }

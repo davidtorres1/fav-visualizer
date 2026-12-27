@@ -2,6 +2,7 @@ import type { DbPool } from '../../db/client.ts';
 import type { Clock } from '../../lib/clock.ts';
 import type { FetchedResponse, FetchErrorKind, FetchResult, HttpFetcher } from '../../lib/http-fetcher.ts';
 import type { Notifier } from '../realtime/notifier.ts';
+import type { DrainScheduler } from '../tagging/drain-scheduler.ts';
 import { decodeBody } from './decode-body.ts';
 import { cutToExcerpt, extract, hashExcerpt, NO_CONTENT, type ExtractedPage } from './extract.ts';
 import { contentRepo, type ContentTarget } from './repo.ts';
@@ -29,6 +30,7 @@ export interface ContentServiceDeps {
   clock: Clock;
   notifier: Notifier;
   httpFetcher: HttpFetcher;
+  drainScheduler: Pick<DrainScheduler, 'scheduleDrain'>;
 }
 
 export type ContentService = ReturnType<typeof createContentService>;
@@ -44,7 +46,7 @@ interface ReadPage extends ExtractedPage {
 }
 
 /** What the pages of bookmarks say (TD §3 "content"). */
-export function createContentService({ db, clock, notifier, httpFetcher }: ContentServiceDeps) {
+export function createContentService({ db, clock, notifier, httpFetcher, drainScheduler }: ContentServiceDeps) {
   return {
     /** Fetches a bookmark's page and stores it, or what the bookmark itself says when that fails. */
     async fetchContent(bookmarkId: string): Promise<FetchOutcome> {
@@ -73,6 +75,9 @@ export function createContentService({ db, clock, notifier, httpFetcher }: Conte
 
         if (isSaved) {
           await notifier.notify(transaction, { type: 'bookmarks_changed', ids: [bookmarkId] });
+
+          // Now there's something to go by.
+          await drainScheduler.scheduleDrain(transaction);
         }
       });
 

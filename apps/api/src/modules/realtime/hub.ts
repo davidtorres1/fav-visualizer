@@ -115,6 +115,7 @@ export function createHub({ db, logger, authService, devicesService }: HubDeps) 
       }
       case 'bookmarks_changed':
       case 'devices_changed':
+      case 'tagging_progress':
         sendTo(isWebSession, realtimeEvent);
 
         break;

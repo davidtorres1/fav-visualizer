@@ -33,6 +33,9 @@ import { syncRoutes } from './modules/sync/routes.ts';
 import { createOpsService } from './modules/sync/ops-service.ts';
 import { createSyncService } from './modules/sync/service.ts';
 import { createSnapshotService } from './modules/sync/snapshot.ts';
+import { createDrainScheduler } from './modules/tagging/drain-scheduler.ts';
+import { taggingRoutes } from './modules/tagging/routes.ts';
+import { createTaggingService } from './modules/tagging/service.ts';
 import { tagsRoutes } from './modules/tags/routes.ts';
 import { createTagsService } from './modules/tags/service.ts';
 import { authPlugin } from './plugins/auth.ts';
@@ -122,6 +125,12 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
     checkScheduler,
   });
 
+  const taggingService = createTaggingService({
+    ...serviceDeps,
+    tagsService,
+    drainScheduler: createDrainScheduler(appDeps),
+  });
+
   const syncService = createSyncService({ ...serviceDeps, bookmarksService, opsService });
 
   const snapshotService = createSnapshotService({ ...serviceDeps, bookmarksService, opsService });
@@ -147,6 +156,8 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
   await app.register(bookmarksRoutes, { bookmarksService });
 
   await app.register(tagsRoutes, { tagsService, bookmarksService });
+
+  await app.register(taggingRoutes, { taggingService });
 
   await app.register(linkcheckRoutes, { checkScheduler });
 

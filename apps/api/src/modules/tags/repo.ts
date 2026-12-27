@@ -43,6 +43,29 @@ export function tagsRepo(db: Db) {
         join tags t on t.name = wanted_name or t.id = a.tag_id`;
     },
 
+    async listUserTags(bookmarkIds: string[]): Promise<{ bookmarkId: string; tagId: string }[]> {
+      return db<{ bookmarkId: string; tagId: string }[]>`
+        select bookmark_id, tag_id from bookmark_tags
+        where bookmark_id = any(${bookmarkIds}::uuid[]) and source = 'user'`;
+    },
+
+    async listExclusions(bookmarkIds: string[]): Promise<{ bookmarkId: string; tagId: string }[]> {
+      return db<{ bookmarkId: string; tagId: string }[]>`
+        select bookmark_id, tag_id from bookmark_tag_exclusions where bookmark_id = any(${bookmarkIds}::uuid[])`;
+    },
+
+    async deleteLlmLinks(bookmarkIds: string[]) {
+      await db`delete from bookmark_tags where bookmark_id = any(${bookmarkIds}::uuid[]) and source = 'llm'`;
+    },
+
+    async insertLlmLinks(tagLinks: { bookmarkId: string; tagId: string }[], createdAt: Date) {
+      if (tagLinks.length > 0) {
+        const linkRows = tagLinks.map((tagLink) => ({ ...tagLink, source: 'llm', createdAt }));
+
+        await db`insert into bookmark_tags ${db(linkRows, 'bookmarkId', 'tagId', 'source', 'createdAt')}`;
+      }
+    },
+
     async insert(newTags: { id: string; name: string }[], createdBy: 'llm' | 'user', createdAt: Date) {
       if (newTags.length > 0) {
         const tagRows = newTags.map((newTag) => ({ ...newTag, createdBy, createdAt }));

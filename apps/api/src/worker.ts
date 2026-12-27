@@ -13,6 +13,10 @@ import { createCheckScheduler } from './modules/linkcheck/check-scheduler.ts';
 import { createLinkcheckService } from './modules/linkcheck/service.ts';
 import { createNotifier } from './modules/realtime/notifier.ts';
 import { createOpsService } from './modules/sync/ops-service.ts';
+import { createAnthropicClient } from './modules/tagging/anthropic-client.ts';
+import { createDrainScheduler } from './modules/tagging/drain-scheduler.ts';
+import { createTaggingService } from './modules/tagging/service.ts';
+import { createTagsService } from './modules/tags/service.ts';
 
 /** Longer than the job queue waits for running jobs. */
 const SHUTDOWN_DEADLINE_MS = 25_000;
@@ -35,7 +39,19 @@ async function startWorker() {
     await db.end({ timeout: 5 });
   });
 
-  const serviceDeps = { db, clock: systemClock, notifier: createNotifier(), httpFetcher: createSafeFetcher(), jobQueue };
+  const { ANTHROPIC_API_KEY: anthropicApiKey } = workerConfig;
+
+  if (anthropicApiKey === undefined) {
+    workerLogger.warn('no ANTHROPIC_API_KEY, so new bookmarks get no tags');
+  }
+
+  const baseDeps = { db, clock: systemClock, notifier: createNotifier(), httpFetcher: createSafeFetcher(), jobQueue };
+
+  const serviceDeps = {
+    ...baseDeps,
+    tagsService: createTagsService(baseDeps),
+    drainScheduler: createDrainScheduler(baseDeps),
+  };
 
   const checkScheduler = createCheckScheduler(serviceDeps);
 
@@ -53,6 +69,8 @@ async function startWorker() {
       checkScheduler,
       contentService: createContentService(serviceDeps),
       linkcheckService: createLinkcheckService(serviceDeps),
+      taggingService: createTaggingService(serviceDeps),
+      llmClient: anthropicApiKey === undefined ? null : createAnthropicClient({ apiKey: anthropicApiKey }),
     }),
   );
 
