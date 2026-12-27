@@ -10,7 +10,7 @@ const DB_PING_TIMEOUT_MS = 2_000;
 
 /** `GET /healthz`: the process is up and the DB answers. No auth (TD §5 "Ops"). */
 export const healthRoutes: FastifyPluginAsyncTypebox = async (app) => {
-  app.get('/healthz', { schema: { response: { 200: HealthResponse } } }, async (request) => {
+  app.get('/healthz', { config: { auth: 'none' }, schema: { response: { 200: HealthResponse } } }, async (request) => {
     try {
       await pingDatabase(app.db);
     } catch (pingError) {

@@ -12,9 +12,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Config } from './config.ts';
 import type { DbPool } from './db/client.ts';
 import type { Clock } from './lib/clock.ts';
+import { authRoutes } from './modules/auth/routes.ts';
+import { createAuthService } from './modules/auth/service.ts';
 import { healthRoutes } from './modules/health/routes.ts';
+import { authPlugin } from './plugins/auth.ts';
 import { dbPlugin } from './plugins/db.ts';
 import { errorHandlerPlugin, handleRouterError } from './plugins/error-handler.ts';
+import { rateLimitPlugin } from './plugins/rate-limit.ts';
 import { requestLogPlugin } from './plugins/request-log.ts';
 
 export interface AppDeps {
@@ -69,7 +73,15 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   await app.register(dbPlugin, { db: appDeps.db });
 
+  await app.register(rateLimitPlugin);
+
+  const authService = createAuthService(appDeps);
+
+  await app.register(authPlugin, { authService });
+
   await app.register(healthRoutes);
+
+  await app.register(authRoutes, { authService });
 
   if (extraRoutes) {
     await app.register(extraRoutes);

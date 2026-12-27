@@ -15,26 +15,27 @@ import { AppError } from './lib/app-error.ts';
 const OkResponse = Type.Object({ ok: Type.Boolean() }, { additionalProperties: false });
 
 const probeRoutes: FastifyPluginAsyncTypebox = async (app) => {
-  app.get('/probe/app-error', { schema: { response: { 200: OkResponse } } }, () => {
+  app.get('/probe/app-error', { config: { auth: 'none' }, schema: { response: { 200: OkResponse } } }, () => {
     throw new AppError('BOOKMARK_EXISTS', 409, 'A bookmark with this URL already exists.', { existingId: 'b1' });
   });
 
-  app.get('/probe/crash', { schema: { response: { 200: OkResponse } } }, () => {
+  app.get('/probe/crash', { config: { auth: 'none' }, schema: { response: { 200: OkResponse } } }, () => {
     throw new Error('secret internals');
   });
 
-  app.get('/probe/throw-null', { schema: { response: { 200: OkResponse } } }, () => {
+  app.get('/probe/throw-null', { config: { auth: 'none' }, schema: { response: { 200: OkResponse } } }, () => {
     // eslint-disable-next-line @typescript-eslint/only-throw-error -- what the handler must survive
     throw null;
   });
 
-  app.get('/probe/param/:id', { schema: { response: { 200: OkResponse } } }, () => ({ ok: true }));
+  app.get('/probe/param/:id', { config: { auth: 'none' }, schema: { response: { 200: OkResponse } } }, () => ({ ok: true }));
 
-  app.get('/probe/leak', { schema: { response: { 200: OkResponse } } }, () => ({ ok: true, tokenHash: 'secret' }));
+  app.get('/probe/leak', { config: { auth: 'none' }, schema: { response: { 200: OkResponse } } }, () => ({ ok: true, tokenHash: 'secret' }));
 
   app.post(
     '/probe/body',
     {
+      config: { auth: 'none' },
       schema: {
         body: Type.Object(
           { name: Type.String(), id: Type.Optional(Type.String({ format: 'uuid' })) },
@@ -46,9 +47,16 @@ const probeRoutes: FastifyPluginAsyncTypebox = async (app) => {
     () => ({ ok: true }),
   );
 
+  app.post(
+    '/probe/protected',
+    { config: { auth: 'session' }, schema: { body: Type.Object({}), response: { 200: OkResponse } } },
+    () => ({ ok: true }),
+  );
+
   app.get(
     '/probe/query',
     {
+      config: { auth: 'none' },
       schema: {
         querystring: Type.Object({ tag: Type.Array(Type.String()), limit: Type.Integer() }),
         response: { 200: Type.Object({ tag: Type.Array(Type.String()), limit: Type.Integer() }) },
@@ -145,6 +153,17 @@ describe('buildApp', () => {
     assert.equal(responseError.code, 'VALIDATION_FAILED');
   });
 
+  test('auth is checked before the body is parsed', async () => {
+    const { responseError } = await injectExpectingError({
+      method: 'POST',
+      url: '/probe/protected',
+      headers: { 'content-type': 'application/json' },
+      payload: '{nope',
+    });
+
+    assert.equal(responseError.code, 'UNAUTHENTICATED');
+  });
+
   test('errors from the router get the envelope and one log entry too', async () => {
     for (const malformedPath of ['/%zz', `/probe/param/${'a'.repeat(200)}`]) {
       loggedLines.length = 0;
@@ -225,11 +244,25 @@ test('a route without a response schema fails buildApp', async () => {
       {},
       {
         extraRoutes: async (probeApp) => {
-          probeApp.get('/probe/no-schema', () => 'hi');
+          probeApp.get('/probe/no-schema', { config: { auth: 'none' } }, () => 'hi');
         },
       },
     ),
     /GET \/probe\/no-schema has no response schema/,
+  );
+});
+
+test('a route that does not declare its auth fails buildApp', async () => {
+  await assert.rejects(
+    buildTestApp(
+      {},
+      {
+        extraRoutes: async (probeApp) => {
+          probeApp.get('/probe/no-auth', { schema: { response: { 200: OkResponse } } }, () => ({ ok: true }));
+        },
+      },
+    ),
+    /GET \/probe\/no-auth doesn't declare config\.auth/,
   );
 });
 

@@ -1,10 +1,16 @@
 import { after } from 'node:test';
+import { hash as hashPassword } from 'argon2';
 import { buildApp, type App, type AppDeps, type BuildAppOptions } from '../../src/app.ts';
 import { loadConfig } from '../../src/config.ts';
 import type { DbPool } from '../../src/db/client.ts';
 import { createFakeClock, type FakeClock } from '../../src/lib/clock.ts';
 import { createMemoryLogger, type LoggedLine } from './fakes.ts';
 import { cloneTemplate } from './test-db.ts';
+
+export const TEST_PASSWORD = 'correct horse battery staple';
+
+// argon2id with its lowest cost, so logging in doesn't slow the tests down.
+const testPasswordHash = await hashPassword(TEST_PASSWORD, { memoryCost: 1024, timeCost: 2, parallelism: 1 });
 
 export interface TestApp {
   app: App;
@@ -30,7 +36,7 @@ export async function buildTestApp(
   const clock = appOverrides.clock ?? createFakeClock();
 
   const appDeps: AppDeps = {
-    config: loadConfig({ DATABASE_URL: testDb.url, NODE_ENV: 'test' }),
+    config: loadConfig({ DATABASE_URL: testDb.url, APP_PASSWORD_HASH: testPasswordHash, NODE_ENV: 'test' }),
     ...appOverrides,
     logger,
     clock,

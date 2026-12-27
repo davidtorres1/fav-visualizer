@@ -3,6 +3,8 @@ import { describe, test } from 'node:test';
 import { ConfigError, loadConfig, loadMigrationConfig } from './config.ts';
 
 const DATABASE_URL = 'postgres://fav_app:fav_app@localhost:5433/fav';
+const APP_PASSWORD_HASH = '$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA';
+const requiredEnv = { DATABASE_URL, APP_PASSWORD_HASH };
 
 function configErrorMatching(...expectedPatterns: RegExp[]) {
   return (thrownError: unknown) => {
@@ -19,11 +21,11 @@ function configErrorMatching(...expectedPatterns: RegExp[]) {
 describe('loadConfig', () => {
   test('applies defaults and converts types', () => {
     assert.deepEqual(
-      { ...loadConfig({ DATABASE_URL }) },
-      { NODE_ENV: 'development', HOST: '127.0.0.1', PORT: 3000, LOG_LEVEL: 'info', DATABASE_URL },
+      { ...loadConfig(requiredEnv) },
+      { NODE_ENV: 'development', HOST: '127.0.0.1', PORT: 3000, LOG_LEVEL: 'info', ...requiredEnv },
     );
 
-    const loadedConfig = loadConfig({ DATABASE_URL, PORT: '8080', LOG_LEVEL: 'debug', NODE_ENV: 'test' });
+    const loadedConfig = loadConfig({ ...requiredEnv, PORT: '8080', LOG_LEVEL: 'debug', NODE_ENV: 'test' });
 
     assert.equal(loadedConfig.PORT, 8080);
     assert.equal(loadedConfig.LOG_LEVEL, 'debug');
@@ -31,23 +33,34 @@ describe('loadConfig', () => {
   });
 
   test('ignores unrelated env vars and treats empty values as unset', () => {
-    const loadedConfig = loadConfig({ DATABASE_URL, PORT: '', HOME: '/home/me' });
+    const loadedConfig = loadConfig({ ...requiredEnv, PORT: '', HOME: '/home/me' });
 
     assert.equal(loadedConfig.PORT, 3000);
     assert.equal('HOME' in loadedConfig, false);
   });
 
   test('is frozen', () => {
-    assert.ok(Object.isFrozen(loadConfig({ DATABASE_URL })));
+    assert.ok(Object.isFrozen(loadConfig(requiredEnv)));
   });
 
   test('rejects a missing DATABASE_URL', () => {
     assert.throws(() => loadConfig({}), configErrorMatching(/DATABASE_URL: is required/));
   });
 
+  test('rejects a missing or malformed APP_PASSWORD_HASH', () => {
+    assert.throws(() => loadConfig({ DATABASE_URL }), configErrorMatching(/APP_PASSWORD_HASH: is required/));
+
+    for (const invalidHash of ['hunter2', '$argon2id$garbage']) {
+      assert.throws(
+        () => loadConfig({ DATABASE_URL, APP_PASSWORD_HASH: invalidHash }),
+        configErrorMatching(/APP_PASSWORD_HASH: must match pattern/),
+      );
+    }
+  });
+
   test('rejects an invalid port', () => {
     for (const invalidPort of ['abc', '0', '70000', '80.5']) {
-      assert.throws(() => loadConfig({ DATABASE_URL, PORT: invalidPort }), configErrorMatching(/PORT: /), invalidPort);
+      assert.throws(() => loadConfig({ ...requiredEnv, PORT: invalidPort }), configErrorMatching(/PORT: /), invalidPort);
     }
   });
 

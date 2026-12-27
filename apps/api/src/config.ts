@@ -12,6 +12,8 @@ const ConfigSchema = Type.Object({
   PORT: Type.Integer({ minimum: 1, maximum: 65535, default: 3000 }),
   LOG_LEVEL: LogLevel,
   DATABASE_URL: PostgresUrl,
+  /** The web app password (TD §3 "auth"), printed by `password:hash`. */
+  APP_PASSWORD_HASH: Type.String({ pattern: '^\\$argon2id\\$v=\\d+\\$m=\\d+,t=\\d+,p=\\d+\\$[A-Za-z0-9+/]+\\$[A-Za-z0-9+/]+$' }),
 });
 
 export type Config = Readonly<Static<typeof ConfigSchema>>;

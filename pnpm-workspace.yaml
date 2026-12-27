@@ -3,3 +3,7 @@ packages:
   - packages/*
 
 engineStrict: true
+
+# argon2 ships prebuilt binaries, so its install script is not needed.
+allowBuilds:
+  argon2: false
