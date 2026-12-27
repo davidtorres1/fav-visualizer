@@ -141,6 +141,7 @@ describe('deleting', () => {
       notifier: createNotifier(),
       fetchScheduler: { scheduleFetches: failToQueue },
       checkScheduler: { planFirstChecks: failToQueue },
+      tagsService: { addToNewBookmark: failToQueue },
       opsService: {
         enqueueCreateOps: failToQueue,
         enqueueRemoveOps: failToQueue,

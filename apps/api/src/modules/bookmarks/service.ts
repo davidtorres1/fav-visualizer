@@ -21,6 +21,7 @@ import type { CheckScheduler } from '../linkcheck/check-scheduler.ts';
 import type { Notifier } from '../realtime/notifier.ts';
 import { readOnlyKinds } from '../sources/registry.ts';
 import type { OpsService } from '../sync/ops-service.ts';
+import type { TagsService } from '../tags/service.ts';
 import { decodeBookmarkCursor, type BookmarkSort } from './cursor.ts';
 import { readFolderTrees } from './folders.ts';
 import { bookmarksRepo, type BookmarkStateRow, type TrashReason } from './repo.ts';
@@ -44,6 +45,7 @@ export interface BookmarksServiceDeps {
   notifier: Notifier;
   fetchScheduler: FetchScheduler;
   checkScheduler: Pick<CheckScheduler, 'planFirstChecks'>;
+  tagsService: Pick<TagsService, 'addToNewBookmark'>;
   opsService: Pick<OpsService, 'enqueueCreateOps' | 'enqueueRemoveOps' | 'enqueueRestoreOps' | 'enqueueUpdateOps'>;
 }
 
@@ -66,6 +68,7 @@ export function createBookmarksService({
   clock,
   notifier,
   opsService,
+  tagsService,
   fetchScheduler,
   checkScheduler,
 }: BookmarksServiceDeps) {
@@ -190,7 +193,7 @@ export function createBookmarksService({
     writeAlone,
 
     /** Adds a bookmark, and puts it in the fav-visualizer folder of every browser. */
-    async createOne({ url: typedUrl, title: typedTitle }: CreateBookmarkRequest): Promise<BookmarkDetail> {
+    async createOne({ url: typedUrl, title: typedTitle, tags = [] }: CreateBookmarkRequest): Promise<BookmarkDetail> {
       const { normalizedUrl, url } = parseTypedUrl(typedUrl);
 
       const title = typedTitle === undefined ? url.slice(0, MAX_TITLE_LENGTH) : cleanText(typedTitle).trim();
@@ -210,6 +213,8 @@ export function createBookmarksService({
         ]);
 
         const bookmarkId = newBookmarkIds.get(normalizedUrl)!;
+
+        await tagsService.addToNewBookmark(transaction, bookmarkId, tags);
 
         await opsService.enqueueCreateOps(transaction, { id: bookmarkId, url, title });
 

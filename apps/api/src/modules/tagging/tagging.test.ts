@@ -222,3 +222,18 @@ test('very long pages go in smaller chunks', async () => {
   assert.equal(await drain(llmClient), 2);
   assert.deepEqual(chunkRequests.map(({ bookmarks }) => bookmarks.length), [6, 6]);
 });
+
+test('a new bookmark can come with tags, or not at all', async () => {
+  const add = (url: string, tags: string[]) =>
+    app.inject({ method: 'POST', url: '/v1/bookmarks', cookies: webCookies, payload: { url, tags } });
+
+  const added = (await add('https://tagged.example/', ['Recipes', 'food'])).json<BookmarkDetail>();
+
+  assert.deepEqual(added.tags.map(({ name, source }) => `${name}/${source}`), ['food/user', 'recipe/user']);
+
+  const refused = await add('https://many.example/', ['a', 'b', 'c', 'd']);
+
+  assert.equal(refused.statusCode, 422);
+  assert.match(refused.body, /TAG_LIMIT_EXCEEDED/);
+  assert.equal((await db`select 1 from bookmarks where domain = 'many.example'`).length, 0);
+});

@@ -15,6 +15,7 @@ import { createCheckScheduler } from '../modules/linkcheck/check-scheduler.ts';
 import { createNotifier } from '../modules/realtime/notifier.ts';
 import { sourceDefinitions } from '../modules/sources/registry.ts';
 import { createOpsService } from '../modules/sync/ops-service.ts';
+import { createTagsService } from '../modules/tags/service.ts';
 import { pruneJob, purgeTrashJob } from './maintenance.ts';
 
 const { db } = await createTestDb();
@@ -26,6 +27,7 @@ const serviceDeps = { db, clock, notifier: createNotifier(), jobQueue: createFak
 const bookmarksService = createBookmarksService({
   ...serviceDeps,
   opsService: createOpsService(serviceDeps),
+  tagsService: createTagsService(serviceDeps),
   fetchScheduler: createFetchScheduler(serviceDeps),
   checkScheduler: createCheckScheduler(serviceDeps),
 });

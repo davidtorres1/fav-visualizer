@@ -121,6 +121,7 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
   const bookmarksService = createBookmarksService({
     ...serviceDeps,
     opsService,
+    tagsService,
     fetchScheduler,
     checkScheduler,
   });
