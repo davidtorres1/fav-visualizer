@@ -14,7 +14,9 @@ const apiConfig = loadConfig();
 
 const apiDb = createDb(apiConfig, 'fav-api');
 
-if (!apiDb) throw new Error('No database');
+if (!apiDb) {
+  throw new Error('No database');
+}
 
 return apiDb;
 ```

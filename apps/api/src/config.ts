@@ -28,7 +28,9 @@ export function loadConfig(processEnv: NodeJS.ProcessEnv = process.env): Config 
   for (const [envKey, propertySchema] of Object.entries(ConfigSchema.properties)) {
     const envValue = processEnv[envKey];
 
-    if (envValue === undefined || envValue === '') continue;
+    if (envValue === undefined || envValue === '') {
+      continue;
+    }
 
     // Not Value.Convert: it truncates "80.5" to 80 instead of rejecting it.
     knownEnvValues[envKey] = Type.IsInteger(propertySchema) ? Number(envValue) : envValue;
@@ -54,7 +56,9 @@ export function loadConfig(processEnv: NodeJS.ProcessEnv = process.env): Config 
         ? `must be one of ${validationError.params.allowedValues.join(', ')}`
         : validationError.message;
 
-    if (!problemsByKey.has(invalidKey)) problemsByKey.set(invalidKey, problemMessage);
+    if (!problemsByKey.has(invalidKey)) {
+      problemsByKey.set(invalidKey, problemMessage);
+    }
   }
 
   if (problemsByKey.size > 0) {

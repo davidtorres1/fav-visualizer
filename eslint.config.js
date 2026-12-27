@@ -17,6 +17,8 @@ export default defineConfig(
       },
     },
     rules: {
+      curly: ['error', 'all'],
+
       // node:test's describe/test return promises that the runner handles.
       '@typescript-eslint/no-floating-promises': [
         'error',

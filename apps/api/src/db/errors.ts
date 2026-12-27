@@ -44,7 +44,9 @@ export async function withTxRetry<TxResult>(
     try {
       return await runTransaction();
     } catch (transactionError) {
-      if (attemptNumber >= maxAttempts || !isRetryable(transactionError)) throw transactionError;
+      if (attemptNumber >= maxAttempts || !isRetryable(transactionError)) {
+        throw transactionError;
+      }
 
       // A short, jittered pause so the competing transaction can finish.
       await sleepMs(attemptNumber * 10 + Math.random() * 20);

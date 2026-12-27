@@ -12,7 +12,9 @@ const int8AsNumber: PostgresType<number> = {
     const parsedNumber = Number(int8Text);
 
     // Fail loudly instead of rounding: ids and counts must stay exact.
-    if (!Number.isSafeInteger(parsedNumber)) throw new RangeError(`int8 ${int8Text} doesn't fit a number`);
+    if (!Number.isSafeInteger(parsedNumber)) {
+      throw new RangeError(`int8 ${int8Text} doesn't fit a number`);
+    }
 
     return parsedNumber;
   },

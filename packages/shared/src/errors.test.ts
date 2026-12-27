@@ -38,7 +38,9 @@ describe('error catalog', () => {
   });
 
   test('ErrorCodeSchema accepts every code and nothing else', () => {
-    for (const errorCode of ERROR_CODES) assert.ok(Value.Check(ErrorCodeSchema, errorCode), errorCode);
+    for (const errorCode of ERROR_CODES) {
+      assert.ok(Value.Check(ErrorCodeSchema, errorCode), errorCode);
+    }
 
     assert.equal(Value.Check(ErrorCodeSchema, 'TEAPOT'), false);
   });

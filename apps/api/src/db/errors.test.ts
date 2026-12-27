@@ -82,7 +82,9 @@ describe('withTxRetry', () => {
       testDbPool.begin(async (activeTransaction) => {
         attemptCount++;
 
-        if (attemptCount === 1) await failWithConflict(activeTransaction, 'serialization_failure');
+        if (attemptCount === 1) {
+          await failWithConflict(activeTransaction, 'serialization_failure');
+        }
 
         return 'committed';
       }),
@@ -99,7 +101,9 @@ describe('withTxRetry', () => {
       testDbPool.begin(async (activeTransaction) => {
         attemptCount++;
 
-        if (attemptCount === 1) await failWithConflict(activeTransaction, 'deadlock_detected');
+        if (attemptCount === 1) {
+          await failWithConflict(activeTransaction, 'deadlock_detected');
+        }
       }),
     );
 

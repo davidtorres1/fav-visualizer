@@ -8,7 +8,9 @@ function configErrorMatching(...expectedPatterns: RegExp[]) {
   return (thrownError: unknown) => {
     assert.ok(thrownError instanceof ConfigError);
 
-    for (const expectedPattern of expectedPatterns) assert.match(thrownError.message, expectedPattern);
+    for (const expectedPattern of expectedPatterns) {
+      assert.match(thrownError.message, expectedPattern);
+    }
 
     return true;
   };

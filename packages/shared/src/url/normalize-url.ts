@@ -47,7 +47,9 @@ export type NormalizeUrlResult = { ok: true; key: string } | { ok: false; reason
 export function normalizeUrl(rawUrl: string): NormalizeUrlResult {
   const parsedUrl = URL.parse(rawUrl.trim());
 
-  if (!parsedUrl) return { ok: false, reason: 'invalid' };
+  if (!parsedUrl) {
+    return { ok: false, reason: 'invalid' };
+  }
 
   if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
     return { ok: false, reason: 'unsupported_scheme' };
@@ -59,7 +61,9 @@ export function normalizeUrl(rawUrl: string): NormalizeUrlResult {
     normalizedHost = normalizedHost.slice(4);
   }
 
-  if (parsedUrl.port) normalizedHost += `:${parsedUrl.port}`;
+  if (parsedUrl.port) {
+    normalizedHost += `:${parsedUrl.port}`;
+  }
 
   const normalizedPath = normalizeEscapes(parsedUrl.pathname).replace(/\/+$/, '');
   const normalizedQuery = normalizeQuery(parsedUrl.search.slice(1));

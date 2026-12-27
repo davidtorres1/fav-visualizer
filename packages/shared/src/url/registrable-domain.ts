@@ -10,7 +10,9 @@ import { parse as parseDomain } from 'tldts';
 export function registrableDomain(rawUrl: string): string | null {
   const parsedUrl = URL.parse(rawUrl.trim());
 
-  if (!parsedUrl || (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:')) return null;
+  if (!parsedUrl || (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:')) {
+    return null;
+  }
 
   const bareHostname = parsedUrl.hostname.replace(/\.$/, '');
 
