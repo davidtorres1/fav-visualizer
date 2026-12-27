@@ -235,6 +235,9 @@ importers:
       typebox:
         specifier: ^1.4.10
         version: 1.4.10
+      undici:
+        specifier: ^8.14.1
+        version: 8.14.1
       uuid:
         specifier: ^14.0.3
         version: 14.0.3
