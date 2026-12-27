@@ -7,6 +7,7 @@ import {
   type BookmarkSummary,
   type CreateBookmarkRequest,
   type FolderTrees,
+  type UpdateBookmarkRequest,
 } from '@fav/shared';
 import type { Db, DbPool } from '../../db/client.ts';
 import { withTxRetry } from '../../db/errors.ts';
@@ -203,10 +204,8 @@ export function createBookmarksService({
       return getDetail(newBookmarkId);
     },
 
-    /** Changes the title, also in every browser. */
-    async editTitle(bookmarkId: string, typedTitle: string): Promise<BookmarkDetail> {
-      const newTitle = cleanText(typedTitle).trim();
-
+    /** A new title also goes to every browser. The low-value mark is only for this app. */
+    async edit(bookmarkId: string, { title: typedTitle, lowValue }: UpdateBookmarkRequest): Promise<BookmarkDetail> {
       await writeAlone(async (transaction) => {
         const repo = bookmarksRepo(transaction);
 
@@ -216,20 +215,30 @@ export function createBookmarksService({
           throw bookmarkNotFound();
         }
 
-        if (detailRow.title === newTitle) {
-          return;
-        }
-
         const currentTime = clock.now();
 
-        await repo.setTitle(bookmarkId, newTitle, currentTime, currentTime);
+        const newTitle = typedTitle === undefined ? detailRow.title : cleanText(typedTitle).trim();
+
+        const isTitleNew = newTitle !== detailRow.title;
+
+        const isMarkNew = lowValue !== undefined && lowValue !== (detailRow.lowValueAt !== null);
+
+        if (isTitleNew) {
+          await repo.setTitle(bookmarkId, newTitle, currentTime, currentTime);
+        }
 
         // The copies of a trashed one are on their way out.
-        if (detailRow.status === 'active') {
+        if (isTitleNew && detailRow.status === 'active') {
           await opsService.enqueueUpdateOps(transaction, [{ bookmarkId, title: newTitle }]);
         }
 
-        await announceChanges(transaction, [bookmarkId]);
+        if (isMarkNew) {
+          await repo.setLowValue([bookmarkId], lowValue ? currentTime : null, currentTime);
+        }
+
+        if (isTitleNew || isMarkNew) {
+          await announceChanges(transaction, [bookmarkId]);
+        }
       });
 
       return getDetail(bookmarkId);

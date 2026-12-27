@@ -42,7 +42,7 @@ export const bookmarksRoutes: FastifyPluginAsyncTypebox<{ bookmarksService: Book
       config: { auth: 'session' },
       schema: { params: IdParams, body: UpdateBookmarkRequest, response: { 200: BookmarkDetail } },
     },
-    async (request) => bookmarksService.editTitle(request.params.id, request.body.title),
+    async (request) => bookmarksService.edit(request.params.id, request.body),
   );
 
   app.delete(

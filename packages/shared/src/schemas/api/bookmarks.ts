@@ -146,8 +146,15 @@ export const CreateBookmarkRequest = Type.Object(
 );
 export type CreateBookmarkRequest = Static<typeof CreateBookmarkRequest>;
 
-/** `PATCH /v1/bookmarks/:id`. */
-export const UpdateBookmarkRequest = Type.Object({ title: TypedTitle }, { additionalProperties: false });
+/** `PATCH /v1/bookmarks/:id`. What isn't there stays as it is. */
+export const UpdateBookmarkRequest = Type.Object(
+  {
+    title: Type.Optional(TypedTitle),
+    /** Whether the user is no longer interested, and wants to review it for deletion. */
+    lowValue: Type.Optional(Type.Boolean()),
+  },
+  { additionalProperties: false, minProperties: 1 },
+);
 export type UpdateBookmarkRequest = Static<typeof UpdateBookmarkRequest>;
 
 /** `POST /v1/bookmarks/bulk-delete`. */

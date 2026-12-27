@@ -94,6 +94,16 @@ export function bookmarksRepo(db: Db) {
         where id = ${bookmarkId}`;
     },
 
+    /** Null takes the mark away. Returns the ids of those that changed. */
+    async setLowValue(bookmarkIds: string[], lowValueAt: Date | null, currentTime: Date): Promise<string[]> {
+      const changedRows = await db<{ id: string }[]>`
+        update bookmarks set low_value_at = ${lowValueAt}, updated_at = ${currentTime}
+        where id = any(${bookmarkIds}::uuid[]) and low_value_at is distinct from ${lowValueAt}::timestamptz
+        returning id`;
+
+      return changedRows.map(({ id }) => id);
+    },
+
     async setUndatedTitles(titleEdits: { bookmarkId: string; title: string }[], currentTime: Date) {
       // Each one is indexed again with the text of its page. All in one statement could take too long.
       for (const editChunk of chunkList(titleEdits, 500)) {

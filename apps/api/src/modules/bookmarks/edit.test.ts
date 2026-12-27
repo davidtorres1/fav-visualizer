@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
-import type { BookmarkDetail, ErrorEnvelope, Op } from '@fav/shared';
+import type { BookmarkDetail, BookmarkPage, ErrorEnvelope, Op } from '@fav/shared';
 import { buildTestApp } from '../../../test/helpers/app.ts';
 import { createBookmark, createDevice, createPlacement, createSession } from '../../../test/helpers/seed.ts';
 import { createSimDevice } from '../../../test/helpers/sim-device.ts';
@@ -224,5 +224,63 @@ describe('editing the title', () => {
     }
 
     assert.equal((await callAsWeb('PATCH', `/v1/bookmarks/${newId()}`, { title: 'A' })).statusCode, 404);
+  });
+});
+
+describe('marking as low value', () => {
+  test('shows in the list and its filter until the mark is taken away, and never reaches the browsers', async () => {
+    const work = await pairSimDevice();
+
+    const [markedId, otherId] = [await createBookmark(db), await createBookmark(db)];
+
+    await createPlacement(db, { bookmarkId: markedId, sourceId: work.sourceId });
+
+    const listLowValue = async () => {
+      const listResponse = await app.inject({ url: '/v1/bookmarks?flag=low_value', cookies: webCookies });
+
+      return listResponse.json<BookmarkPage>().items.map(({ id, lowValue }) => ({ id, lowValue }));
+    };
+
+    const markResponse = await callAsWeb('PATCH', `/v1/bookmarks/${markedId}`, { lowValue: true });
+
+    assert.equal(markResponse.statusCode, 200);
+    assert.equal(markResponse.json<BookmarkDetail>().lowValue, true);
+    assert.deepEqual(await listLowValue(), [{ id: markedId, lowValue: true }]);
+
+    const readMark = () => db`select low_value_at, title_updated_at from bookmarks where id = ${markedId}`;
+
+    const [firstMark] = await readMark();
+
+    assert.deepEqual(firstMark, { lowValueAt: clock.now(), titleUpdatedAt: null });
+
+    clock.advance(1_000);
+
+    // Marked already, so it keeps its date.
+    await callAsWeb('PATCH', `/v1/bookmarks/${markedId}`, { lowValue: true });
+
+    assert.deepEqual((await readMark())[0], firstMark);
+
+    await callAsWeb('PATCH', `/v1/bookmarks/${otherId}`, { lowValue: true });
+    await callAsWeb('PATCH', `/v1/bookmarks/${markedId}`, { lowValue: false });
+
+    assert.deepEqual(await listLowValue(), [{ id: otherId, lowValue: true }]);
+    assert.deepEqual((await work.pullOps()).ops, []);
+  });
+
+  test('goes together with a new title', async () => {
+    const work = await pairSimDevice();
+
+    const bookmarkId = await createBookmark(db);
+
+    await createPlacement(db, { bookmarkId, sourceId: work.sourceId, externalId: '10' });
+
+    const editResponse = await callAsWeb('PATCH', `/v1/bookmarks/${bookmarkId}`, { title: 'New', lowValue: true });
+
+    const { title, lowValue } = editResponse.json<BookmarkDetail>();
+
+    assert.deepEqual({ title, lowValue }, { title: 'New', lowValue: true });
+    assert.deepEqual(withoutIds((await work.pullOps()).ops), [
+      { id: undefined, type: 'update', bookmarkId, nodeId: '10', title: 'New' },
+    ]);
   });
 });
