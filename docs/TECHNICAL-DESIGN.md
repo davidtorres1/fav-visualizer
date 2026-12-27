@@ -1,7 +1,7 @@
 ---
 Status: Draft
-Version: 0.8
-Last updated: 2026-12-23
+Version: 0.9
+Last updated: 2026-12-26
 Based on: "[SPEC.md](./SPEC.md) v0.4"
 ---
 
@@ -245,6 +245,7 @@ sources                              -- where bookmarks come from (§3.2)
   account_handle, last_synced_at, last_full_sync_at, created_at
   UNIQUE (device_id), UNIQUE (kind, account_id)
   CHECK ((kind = 'browser') = (device_id IS NOT NULL))
+  CHECK ((kind = 'browser') = (account_id IS NULL))
 
 bookmarks
   id, normalized_url, url (canonical display URL: first seen),
@@ -255,7 +256,7 @@ bookmarks
   tagging_status ('pending'|'done'|'failed'), tagging_error, tagged_at,
   search tsvector GENERATED (title + domain + content excerpt via trigger),
   created_at, updated_at
-  UNIQUE (normalized_url)
+  UNIQUE INDEX (md5(normalized_url)) -- an index entry can't hold the longest URLs
   INDEX gin (title gin_trgm_ops), gin (normalized_url gin_trgm_ops), gin (search)
   INDEX (status, created_at DESC)
   INDEX (created_at) WHERE tagging_status = 'pending'
@@ -397,7 +398,7 @@ Rules:
 
 **Transactions.** Only services open transactions, with `db.begin(async (tx) => …)`. Inside, they build repos on `tx`. When a write crosses modules, the other module's service exposes a function that takes the handle (`syncService.enqueueRemoveOps(tx, bookmarkIds)`), so the one-way `routes → service → repo` rule still holds. `tx.savepoint()` covers the rare nested case. Serialization failures (`40001`) and deadlocks (`40P01`) are retried by a `withTxRetry()` helper (3 attempts) for the sync paths that need it.
 
-**Constraint errors (`db/errors.ts`).** Every constraint is named in the migration (`constraint bookmarks_url_uq unique (normalized_url)`). Repos map errors by name instead of parsing messages:
+**Constraint errors (`db/errors.ts`).** Every constraint is named in the migration (`constraint tags_name_uq unique (name)`). Repos map errors by name instead of parsing messages:
 ```ts
 await mapDbErrors(insertTag(…), {
   tags_name_uq: () => new AppError('TAG_EXISTS', 409, 'A tag with this name already exists.'),
@@ -733,6 +734,7 @@ These fill gaps in SPEC.md. The first nine were confirmed on 2026-12-20 (impleme
 
 ## Changelog
 
+- **0.9** (2026-12-26): Bookmark uniqueness is a unique index on `md5(normalized_url)`, because a PostgreSQL index entry can't hold URLs near the 4,096-character limit. Sources other than browsers must have an `account_id` (§4, implementation plan task 2.1).
 - **0.8** (2026-12-23): `Db` is postgres.js v4's `ISql`, plus `DbPool` for the pool (§4.1, implementation plan task 1.8).
 - **0.7** (2026-12-23): Multiple sources (SPEC v0.4). New §3.2: `sources` table, placements generalized to any source, a `SourceDefinition` registry, one ingest for read-only sources, tombstones. X is the first read-only source, read by the extension from x.com (§10.10). `browser_removed` becomes `source_removed`; `page_content.origin`; X post URLs normalize to the post id.
 - **0.6** (2026-12-23): Personal use only (SPEC v0.4). Removed the `users` table and every `user_id` column; login is one password whose hash is in config (§3 "auth", §5 "Auth", §10.7). Normalized bookmark URLs and tag names are now unique across the whole database.
