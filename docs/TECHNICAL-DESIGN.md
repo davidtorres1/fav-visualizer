@@ -708,8 +708,8 @@ Sync scenarios that must have tests:
 ### CI (per push)
 `pnpm install --frozen-lockfile` → `pnpm -r typecheck` → `pnpm -r lint` → `pnpm -r test` → `pnpm -r build`, with a PostgreSQL 18 service container. A test fails if any route is registered without a `response` schema. Lint fails on any `.unsafe` outside the two allowed files (§4.1).
 
-### Later
-Playwright end-to-end tests with the unpacked extension loaded into Chromium (pair → sync → delete in the app → gone from the browser), once the core sync is stable.
+### End to end
+`e2e/` runs Playwright with the unpacked extension loaded into Chromium: pair → sync → delete in the app → gone from the browser → restore → back. It has its own ports and database (`fav_e2e`), and no worker, so nothing leaves the machine. Run it with `pnpm --filter @fav/e2e e2e`, with `--headed` to watch. In CI it's a job of its own that can't fail the run.
 
 ## 9. Build order
 

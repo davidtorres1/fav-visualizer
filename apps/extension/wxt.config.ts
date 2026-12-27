@@ -14,6 +14,8 @@ const PAGE_SCRIPTS = [
 export default defineConfig({
   srcDir: 'src',
   entrypointsDir: '.',
+  // The end-to-end tests build their own, next to the one in use.
+  outDir: process.env.WXT_OUT_DIR || '.output',
   hooks: {
     // Everything else in src/ is a module of these. `filterEntrypoints` comes
     // too late: WXT would first import files like src/storage/index.ts and fail.

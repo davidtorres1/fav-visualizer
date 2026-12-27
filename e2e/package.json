@@ -1,0 +1,16 @@
+{
+  "name": "@fav/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/chrome": "^0.3.10",
+    "postgres": "^4.3.0"
+  }
+}

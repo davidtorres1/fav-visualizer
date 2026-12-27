@@ -52,3 +52,54 @@ jobs:
       - run: pnpm -r test
 
       - run: pnpm -r build
+
+  # Apart from the others, and it can't fail the run: a real browser is slower
+  # and less predictable.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          # Same port as docker-compose.yml, so the tests' default URLs work.
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Takes the version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # Service containers start before checkout, so they can't mount this file like docker-compose.yml does.
+      - name: Create roles and databases
+        run: psql -h localhost -p 5433 -U postgres -f docker/postgres/init.sql
+        env:
+          PGPASSWORD: postgres
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @fav/e2e exec playwright install --with-deps chromium
+
+      - run: xvfb-run pnpm --filter @fav/e2e e2e --headed
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-traces
+          path: e2e/test-results/
