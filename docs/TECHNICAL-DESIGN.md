@@ -626,7 +626,7 @@ Layers, outside in:
 
 ### Extension
 - **Failed outbox flushes** stay in the `chrome.storage.local` outbox and are retried on the next alarm. Events are never dropped, except a batch the server refuses as invalid: a snapshot replaces it.
-- **Op application errors** are acked `failed` with a reason, and the next op continues. The backend shows failed ops on the Devices page.
+- **Op application errors** are acked `failed` with a reason, and the next op continues. The backend shows failed ops on the Devices page. Results are stored until the server has them, so an op isn't done twice when the ack fails or Chrome stops the worker. A `create` also stores that it started, and looks for its bookmark before adding it again. Ops wait while a snapshot isn't sent whole.
 - **`DEVICE_REVOKED` / `401`** stops sync, clears the token and shows a re-pair prompt in the popup.
 - **X reader runs** that stop early are reported as incomplete in the popup, and never remove anything on the server. A run that recognizes no posts says the X page format wasn't recognized, which means the parser needs an update.
 

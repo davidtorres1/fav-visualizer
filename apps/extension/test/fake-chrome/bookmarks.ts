@@ -179,6 +179,13 @@ export function createFakeBookmarks() {
       return [idOrIds].flat().map((id) => toNode(findNode(id), { withChildren: false }));
     },
 
+    /** Only by exact title, which is all the extension looks for. */
+    async search({ title }: { title: string }): Promise<FakeBookmarkNode[]> {
+      return [...nodesById.values()]
+        .filter((storedNode) => storedNode.parentId !== null && storedNode.title === title)
+        .map((storedNode) => toNode(storedNode, { withChildren: false }));
+    },
+
     async getChildren(id: string): Promise<FakeBookmarkNode[]> {
       return (findNode(id).childIds ?? []).map((childId) => toNode(findNode(childId), { withChildren: false }));
     },

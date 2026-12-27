@@ -27,7 +27,8 @@ mswServer.events.on('request:end', ({ requestId }) => {
   openRequestIds.delete(requestId);
 });
 
-afterEach(async () => {
+/** Resolves once the worker does nothing anymore. */
+export async function waitUntilIdle() {
   const deadline = Date.now() + LONGEST_WAIT_MS;
 
   let quietChecks = 0;
@@ -43,4 +44,6 @@ afterEach(async () => {
 
     quietChecks = storageCallCount === earlierCallCount && openRequestIds.size === 0 ? quietChecks + 1 : 0;
   }
-});
+}
+
+afterEach(waitUntilIdle);

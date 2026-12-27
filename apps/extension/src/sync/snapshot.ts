@@ -4,6 +4,7 @@ import { ApiError, sendSnapshotPart } from '../api/client.ts';
 import { answerSnapshotRequest, readOpenSnapshotRequest, requestSnapshot } from '../storage/snapshot-request.ts';
 import { createStoredValue } from '../storage/stored-value.ts';
 import { storeSyncError } from '../storage/sync-state.ts';
+import { storedAppFolderId } from './app-folder.ts';
 import { fitDate, fitFolderPath, fitTitle, isUrlSyncable } from './fit-limits.ts';
 
 type BookmarkNode = chrome.bookmarks.BookmarkTreeNode;
@@ -113,11 +114,14 @@ async function startRequestedSnapshot() {
   // An empty browser still sends one part, to say so.
   const totalParts = Math.max(1, Math.ceil(snapshotNodes.length / MAX_SNAPSHOT_NODES));
 
+  const appFolderNodeId = await storedAppFolderId.get();
+
   for (let part = 1; part <= totalParts; part++) {
     await storedPart(part).set({
       snapshotId,
       part,
       totalParts,
+      ...(appFolderNodeId === null ? {} : { appFolderNodeId }),
       nodes: snapshotNodes.slice((part - 1) * MAX_SNAPSHOT_NODES, part * MAX_SNAPSHOT_NODES),
     });
   }

@@ -6,6 +6,7 @@ import {
   SnapshotPartResponse,
   type ErrorCode,
   type EventsRequest,
+  type OpResult,
   type PairRequest,
   type SnapshotRequest,
 } from '@fav/shared';
@@ -29,7 +30,8 @@ export class ApiError extends Error {
 }
 
 interface ApiCall<ResponseSchema extends TSchema> {
-  body: unknown;
+  /** Without one, it's a GET. */
+  body?: unknown;
   responseSchema: ResponseSchema;
 }
 
@@ -46,6 +48,19 @@ const SnapshotResponse = Type.Union([SnapshotDoneResponse, SnapshotPartResponse]
 
 export async function sendSnapshotPart(snapshotPart: SnapshotRequest): Promise<Static<typeof SnapshotResponse>> {
   return callAsDevice('/v1/sync/snapshot', { body: snapshotPart, responseSchema: SnapshotResponse });
+}
+
+// The ops themselves are checked one by one (sync/pull.ts): a single one that this
+// version doesn't understand must not hold up the others.
+const LooseOpsResponse = Type.Object({ ops: Type.Array(Type.Unknown()), hasMore: Type.Boolean() });
+
+/** What the app wants this browser to do, after the last op it did. */
+export async function fetchOps(afterOpId: number): Promise<Static<typeof LooseOpsResponse>> {
+  return callAsDevice(`/v1/sync/ops?after=${afterOpId}`, { responseSchema: LooseOpsResponse });
+}
+
+export async function ackOps(opResults: OpResult[]): Promise<void> {
+  await callAsDevice('/v1/sync/ops/ack', { body: { results: opResults }, responseSchema: Type.Null() });
 }
 
 /** Calls with this browser's token, and marks it as revoked when the server refuses it. */
@@ -75,6 +90,13 @@ async function callAsDevice<ResponseSchema extends TSchema>(
   }
 }
 
+/** Not JSON is judged by the caller. A connection lost halfway is a failure. */
+function ignoreSyntaxError(parseError: unknown): undefined {
+  if (!(parseError instanceof SyntaxError)) {
+    throw parseError;
+  }
+}
+
 async function callApi<ResponseSchema extends TSchema>(
   apiPath: string,
   { body, responseSchema }: ApiCall<ResponseSchema>,
@@ -86,26 +108,19 @@ async function callApi<ResponseSchema extends TSchema>(
 
   try {
     response = await fetch(import.meta.env.WXT_API_ORIGIN + apiPath, {
-      method: 'POST',
+      method: body === undefined ? 'GET' : 'POST',
       headers: {
-        'content-type': 'application/json',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
       },
-      body: JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       credentials: 'omit',
       // A redirect could send bookmarks to another host.
       redirect: 'error',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
-    responseBody = await response.json().catch((parseError: unknown) => {
-      // Not JSON is judged below; a connection lost halfway is a failure here.
-      if (parseError instanceof SyntaxError) {
-        return undefined;
-      }
-
-      throw parseError;
-    });
+    responseBody = response.status === 204 ? null : await response.json().catch(ignoreSyntaxError);
   } catch {
     throw new ApiError('UNAVAILABLE', 'Can’t reach the server. Check your connection and try again.');
   }

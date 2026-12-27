@@ -1,13 +1,22 @@
 import type { Outbox } from '../storage/outbox.ts';
 import { storedPairing } from '../storage/pairing.ts';
 import { storeSyncError, storedSyncStatus } from '../storage/sync-state.ts';
+import type { EchoGuard } from './echo-guard.ts';
 import { sendWaitingEvents } from './event-sender.ts';
+import { pullOps } from './pull.ts';
 import { isSnapshotUnfinished, uploadSnapshot } from './snapshot.ts';
 
 export type SyncEngine = ReturnType<typeof createSyncEngine>;
 
-/** Sends what the server doesn't have yet, one thing at a time. Create it once per worker. */
-export function createSyncEngine(outbox: Outbox) {
+export interface SyncEngineDeps {
+  outbox: Outbox;
+  echoGuard: EchoGuard;
+  /** Resolves once the changes until now are in the outbox. */
+  whenCollected: () => Promise<void>;
+}
+
+/** Sends what the server doesn't have yet and does what it asks for, one thing at a time. Create it once per worker. */
+export function createSyncEngine(syncDeps: SyncEngineDeps) {
   let lastTask: Promise<unknown> = Promise.resolve();
 
   let isSyncQueued = false;
@@ -40,7 +49,7 @@ export function createSyncEngine(outbox: Outbox) {
 
       hasSkippedEvents = false;
 
-      hasLastSyncFailed = !(await syncOnce(outbox));
+      hasLastSyncFailed = !(await syncOnce(syncDeps));
     });
 
     // Stored after this sync's last look, but before it was known to work.
@@ -71,13 +80,28 @@ export function createSyncEngine(outbox: Outbox) {
 }
 
 /** Returns false after a problem. */
-async function syncOnce(outbox: Outbox): Promise<boolean> {
+async function syncOnce({ outbox, echoGuard, whenCollected }: SyncEngineDeps): Promise<boolean> {
   try {
     if ((await storedPairing.get()).status !== 'paired') {
       return true;
     }
 
-    if (await sendEverything(outbox)) {
+    await sendEverything(outbox);
+
+    const sendEvents = async () => {
+      await whenCollected();
+
+      await sendWaitingEvents(outbox);
+    };
+
+    // Only after a snapshot was sent whole: it would miss a bookmark added now, and
+    // the server would take that for a deleted one.
+    if (await pullOps({ echoGuard, sendEvents })) {
+      await sendEverything(outbox);
+    }
+
+    // Disconnected meanwhile: then there's nothing to show.
+    if ((await storedPairing.get()).status === 'paired') {
       await storedSyncStatus.set({ lastSyncedAt: new Date().toISOString() });
     }
 
@@ -93,25 +117,18 @@ async function syncOnce(outbox: Outbox): Promise<boolean> {
   }
 }
 
-/** Returns whether there was anything to send. */
-async function sendEverything(outbox: Outbox): Promise<boolean> {
-  let hasSentAnything = false;
-
+async function sendEverything(outbox: Outbox): Promise<void> {
   let hasSentSnapshot: boolean;
 
   do {
     // Events wait for a snapshot that has started: the server takes it as the
     // whole truth, and would remove a bookmark that is newer than it.
-    if (!(await isSnapshotUnfinished()) && (await sendWaitingEvents(outbox))) {
-      hasSentAnything = true;
+    if (!(await isSnapshotUnfinished())) {
+      await sendWaitingEvents(outbox);
     }
 
     hasSentSnapshot = await uploadSnapshot();
 
-    hasSentAnything ||= hasSentSnapshot;
-
     // Then again, for what happened during the snapshot.
   } while (hasSentSnapshot);
-
-  return hasSentAnything;
 }

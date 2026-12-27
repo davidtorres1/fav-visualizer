@@ -2,6 +2,7 @@ import type { SyncEvent } from '@fav/shared';
 import type { Outbox } from '../storage/outbox.ts';
 import { storedPairing } from '../storage/pairing.ts';
 import { requestSnapshot } from '../storage/snapshot-request.ts';
+import type { EchoGuard } from './echo-guard.ts';
 import { fitDate, fitFolderPath, fitTitle, isUrlSyncable } from './fit-limits.ts';
 import { collectNodes } from './snapshot.ts';
 
@@ -9,12 +10,16 @@ type BookmarkNode = chrome.bookmarks.BookmarkTreeNode;
 
 export interface EventCollectorDeps {
   outbox: Outbox;
+  echoGuard: EchoGuard;
   /** Called once new events are stored. */
   onStored: () => void;
 }
 
-/** Stores every bookmark change in the outbox, in order. Call it while the worker starts. */
-export function collectBookmarkEvents({ outbox, onStored }: EventCollectorDeps) {
+/**
+ * Stores every bookmark change in the outbox, in order. Call it while the worker
+ * starts. Returns what waits until the changes so far are stored.
+ */
+export function collectBookmarkEvents({ outbox, echoGuard, onStored }: EventCollectorDeps) {
   let lastCollection: Promise<void> = Promise.resolve();
 
   /** One at a time: finding a folder's path takes a while, and a later event must not overtake. */
@@ -51,10 +56,18 @@ export function collectBookmarkEvents({ outbox, onStored }: EventCollectorDeps) 
       return;
     }
 
-    collect((occurredAt) => buildCreatedEvents(createdNode, occurredAt));
+    collect(async (occurredAt) => {
+      const originOpId = await echoGuard.takeOriginOpId(createdNode.id);
+
+      return buildCreatedEvents(createdNode, occurredAt, originOpId);
+    });
   });
 
   chrome.bookmarks.onChanged.addListener((nodeId, changeInfo) => {
+    if (echoGuard.takeRenamed(nodeId, changeInfo.title)) {
+      return;
+    }
+
     collect(async (occurredAt) =>
       changeInfo.url === undefined
         ? buildFolderMovedEvents(nodeId, occurredAt)
@@ -71,24 +84,36 @@ export function collectBookmarkEvents({ outbox, onStored }: EventCollectorDeps) 
     collect((occurredAt) => buildMovedEvents(nodeId, parentId, occurredAt));
   });
 
-  chrome.bookmarks.onRemoved.addListener((_nodeId, { node }) => {
+  chrome.bookmarks.onRemoved.addListener((removedNodeId, { node }) => {
+    // The server learns it from the op's result.
+    if (echoGuard.takeRemoved(removedNodeId)) {
+      return;
+    }
+
     collect((occurredAt) =>
       listBookmarkIds(node).map((nodeId) => ({ ...newEventBase(nodeId, occurredAt), type: 'removed' })),
     );
   });
+
+  return () => lastCollection;
 }
 
 function newEventBase(nodeId: string, occurredAt: string) {
   return { eventId: crypto.randomUUID(), nodeId, occurredAt };
 }
 
-async function buildCreatedEvents(createdNode: BookmarkNode, occurredAt: string): Promise<SyncEvent[]> {
+async function buildCreatedEvents(
+  createdNode: BookmarkNode,
+  occurredAt: string,
+  originOpId: number | undefined,
+): Promise<SyncEvent[]> {
   const parentPath = await readFolderPath(createdNode.parentId);
 
   return collectNodes([createdNode], parentPath).map((snapshotNode) => ({
     ...newEventBase(snapshotNode.nodeId, occurredAt),
     type: 'created',
     ...withoutNodeId(snapshotNode),
+    ...(originOpId === undefined ? {} : { originOpId }),
   }));
 }
 

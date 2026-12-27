@@ -1,9 +1,10 @@
 import { pairBrowser } from '../api/client.ts';
-import { storedOpCursor } from '../storage/op-cursor.ts';
 import type { Outbox } from '../storage/outbox.ts';
 import { storedPairing } from '../storage/pairing.ts';
 import { forgetSnapshotRequests, requestSnapshot } from '../storage/snapshot-request.ts';
 import { storedSyncStatus } from '../storage/sync-state.ts';
+import { storedAppFolderId } from '../sync/app-folder.ts';
+import { forgetOps } from '../sync/pull.ts';
 import { forgetSnapshotProgress } from '../sync/snapshot.ts';
 import type { SyncEngine } from '../sync/sync-engine.ts';
 import { detectBrowser } from './detect-browser.ts';
@@ -50,5 +51,5 @@ async function forgetSyncState(outbox: Outbox): Promise<void> {
 
   await forgetSnapshotProgress();
 
-  await Promise.all([storedOpCursor.clear(), forgetSnapshotRequests(), storedSyncStatus.clear()]);
+  await Promise.all([forgetOps(), storedAppFolderId.clear(), forgetSnapshotRequests(), storedSyncStatus.clear()]);
 }

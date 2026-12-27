@@ -5,7 +5,7 @@ import { BrowserUrl, NodeId } from './nodes.ts';
 export const MAX_OPS_PER_PAGE = 200;
 
 /** Rises with each op, so it's also the cursor of `GET /v1/sync/ops`. */
-export const OpId = Type.Integer({ minimum: 1 });
+export const OpId = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
 export type OpId = Static<typeof OpId>;
 
 const opBase = { id: OpId, bookmarkId: Uuid };

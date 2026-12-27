@@ -6,15 +6,13 @@ import { requestSnapshot } from '../storage/snapshot-request.ts';
 /** Reading any of the outbox reads all of it, so several batches are taken at once. */
 const ENTRIES_PER_READ = 20 * MAX_EVENTS_PER_BATCH;
 
-/** Sends what waits in the outbox, oldest first. Returns whether there was anything. */
-export async function sendWaitingEvents(outbox: Outbox): Promise<boolean> {
-  let hasSentEvents = false;
-
+/** Sends what waits in the outbox, oldest first. */
+export async function sendWaitingEvents(outbox: Outbox): Promise<void> {
   for (;;) {
     const waitingEntries = await outbox.readOldest(ENTRIES_PER_READ);
 
     if (waitingEntries.length === 0) {
-      return hasSentEvents;
+      return;
     }
 
     for (let batchStart = 0; batchStart < waitingEntries.length; batchStart += MAX_EVENTS_PER_BATCH) {
@@ -36,8 +34,6 @@ export async function sendWaitingEvents(outbox: Outbox): Promise<boolean> {
 
       // Only now: a worker stopped before this sends them again, which has no effect.
       await outbox.remove(batchEntries);
-
-      hasSentEvents = true;
     }
   }
 }

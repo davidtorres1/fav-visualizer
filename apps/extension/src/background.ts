@@ -5,6 +5,7 @@ import { connectBrowser, disconnectBrowser } from './pairing/connection.ts';
 import { createOutbox } from './storage/outbox.ts';
 import { requestSnapshot } from './storage/snapshot-request.ts';
 import { startAlarms } from './sync/alarms.ts';
+import { createEchoGuard } from './sync/echo-guard.ts';
 import { collectBookmarkEvents } from './sync/event-collector.ts';
 import { createSyncEngine } from './sync/sync-engine.ts';
 
@@ -18,7 +19,15 @@ export default defineBackground(() => {
 
   const connectAttempts = createConnectAttempts();
 
-  const syncEngine = createSyncEngine(outbox);
+  const echoGuard = createEchoGuard();
+
+  const whenCollected = collectBookmarkEvents({
+    outbox,
+    echoGuard,
+    onStored: () => void syncEngine.syncNewEvents(),
+  });
+
+  const syncEngine = createSyncEngine({ outbox, echoGuard, whenCollected });
 
   const sendNewSnapshot = async () => {
     await requestSnapshot().catch((storageError: unknown) => {
@@ -40,8 +49,6 @@ export default defineBackground(() => {
     // The popup shows the connection without waiting for the first snapshot.
     void syncEngine.sync();
   });
-
-  collectBookmarkEvents({ outbox, onStored: () => void syncEngine.syncNewEvents() });
 
   startAlarms({ onSync: () => syncEngine.sync(), onDailySnapshot: sendNewSnapshot });
 

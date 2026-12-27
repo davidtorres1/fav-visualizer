@@ -573,7 +573,7 @@ flowchart LR
 - **Dependencies:** 2.12, 4.3
 - **Expected outcome:**
   - Ensures the app folder (`Other bookmarks/fav-visualizer`) exists, recreating it if the user deleted it, and reports its id.
-  - Pulls ops after the stored cursor, validates each with `TypeCompiler` (an invalid op is acked `failed`, never applied), applies them in order, acks in batches, advances the cursor only after a successful ack.
+  - Pulls ops after the stored cursor, validates each with `Value.Check` (Manifest V3 doesn't allow `TypeCompiler`'s generated code; an invalid op is acked `failed`, never applied), applies them in order, acks in batches, advances the cursor only after a successful ack.
   - `create` → into `parentNodeId` if it still exists, else the app folder; `remove` of a missing node → `skipped`; `update` → `chrome.bookmarks.update`.
   - The echo guard tags the `onCreated` event caused by a `create` op with `originOpId`, and drops the `onRemoved`/`onChanged` events caused by its own `remove`/`update` ops.
 - **Verification criteria:** Tests on the fake Chrome API (TD §8 "Extension"): create into the app folder; remove of a missing node → `skipped`; update; echo guard tagging; cursor doesn't advance if the ack fails; a malformed op is acked `failed` and the next op still applies.
