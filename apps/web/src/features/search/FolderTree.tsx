@@ -3,29 +3,29 @@ import { useState } from 'react';
 import type { FilterChange, SearchFilters } from './search-filters.ts';
 
 interface FolderTreeProps {
-  browserTree: FolderTrees['sources'][number];
+  sourceTree: FolderTrees['sources'][number];
   searchFilters: SearchFilters;
   onChange: (filterChange: FilterChange) => void;
 }
 
-/** One browser and its folders. Choosing one shows its bookmarks; choosing it again shows all. */
-export function FolderTree({ browserTree, searchFilters, onChange }: FolderTreeProps) {
-  const { sourceId, name, tree } = browserTree;
+/** One source, and its folders if it has any. Choosing one shows its bookmarks; choosing it again shows all. */
+export function FolderTree({ sourceTree, searchFilters, onChange }: FolderTreeProps) {
+  const { sourceId, name, tree } = sourceTree;
 
-  const isThisBrowser = searchFilters.sourceId === sourceId;
+  const isThisSource = searchFilters.sourceId === sourceId;
 
-  const selectedPath = isThisBrowser ? searchFilters.folder : null;
+  const selectedPath = isThisSource ? searchFilters.folder : null;
 
-  const isBrowserSelected = isThisBrowser && searchFilters.folder === null;
+  const isWholeSourceSelected = isThisSource && searchFilters.folder === null;
 
   return (
-    <section className="folder-tree" aria-label={`Folders in ${name}`}>
+    <section className="folder-tree" aria-label={tree.length > 0 ? `Folders in ${name}` : name}>
       <button
         type="button"
         className="folder-browser"
-        aria-pressed={isBrowserSelected}
+        aria-pressed={isWholeSourceSelected}
         onClick={() => {
-          onChange({ sourceId: isBrowserSelected ? null : sourceId, folder: null });
+          onChange({ sourceId: isWholeSourceSelected ? null : sourceId, folder: null });
         }}
       >
         {name}

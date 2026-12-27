@@ -44,7 +44,7 @@ export function Filters({ searchFilters, sourceNames, tags, view, onChange, onAd
     // A folder belongs to its browser, so without the browser it goes too.
     ...(sourceId === null
       ? []
-      : [{ kind: 'browser', label: describeBrowser(sourceNames, sourceId), removal: { sourceId: null, folder: null } }]),
+      : [{ kind: 'source', label: describeSource(sourceNames, sourceId), removal: { sourceId: null, folder: null } }]),
     ...(folder === null
       ? []
       : [
@@ -141,8 +141,8 @@ export function Filters({ searchFilters, sourceNames, tags, view, onChange, onAd
   );
 }
 
-function describeBrowser(sourceNames: Map<string, string> | undefined, sourceId: string): string {
-  return sourceNames ? (sourceNames.get(sourceId) ?? 'A disconnected browser') : 'One browser';
+function describeSource(sourceNames: Map<string, string> | undefined, sourceId: string): string {
+  return sourceNames ? (sourceNames.get(sourceId) ?? 'A removed source') : 'One source';
 }
 
 function describeTag(tags: Tag[] | undefined, tagId: string): string {

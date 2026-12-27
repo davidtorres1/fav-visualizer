@@ -7,6 +7,7 @@ import { useWideScreen } from '../../lib/use-wide-screen.ts';
 import { AddBookmarkDialog } from '../bookmark/AddBookmarkDialog.tsx';
 import { BookmarkPanel } from '../bookmark/BookmarkPanel.tsx';
 import { useOpenBookmark } from '../bookmark/use-open-bookmark.ts';
+import { useAccountSources } from '../sources/api.ts';
 import { useTags } from '../tags/api.ts';
 import { TaggingProgress } from '../tags/TaggingProgress.tsx';
 import { bookmarkListKey, useBookmarks, useFolderTrees } from './api.ts';
@@ -45,9 +46,24 @@ export function SearchPage({ view = 'list', ResultList = BookmarkList }: SearchP
 
   const { selectedIds, select, deselect, toggle } = useSelection(JSON.stringify(searchFilters), shownIds);
 
+  const { data: accountSources, isPending: areAccountsPending } = useAccountSources();
+
+  /** Accounts have no folders, so each is only a name to choose. */
+  const sourceTrees = useMemo(
+    () => [
+      ...(folderTrees?.sources ?? []),
+      ...(accountSources ?? []).map(({ id, name }) => ({ sourceId: id, name, tree: [] })),
+    ],
+    [folderTrees, accountSources],
+  );
+
+  // Not before all are there: a name that's missing means that the source is gone.
   const sourceNames = useMemo(
-    () => folderTrees && new Map(folderTrees.sources.map(({ sourceId, name }) => [sourceId, name])),
-    [folderTrees],
+    () =>
+      folderTrees && !areAccountsPending
+        ? new Map(sourceTrees.map(({ sourceId, name }) => [sourceId, name]))
+        : undefined,
+    [folderTrees, areAccountsPending, sourceTrees],
   );
 
   const { data: tags } = useTags();
@@ -137,7 +153,7 @@ export function SearchPage({ view = 'list', ResultList = BookmarkList }: SearchP
   return (
     <section ref={pageRef} tabIndex={-1} className={view === 'cards' ? 'search-page is-cards' : 'search-page'}>
       <h1 className="visually-hidden">Search</h1>
-      {folderTrees && folderTrees.sources.length > 0 && (
+      {folderTrees && sourceTrees.length > 0 && (
         <details
           className="search-sidebar"
           open={isWideScreen || areFoldersOpen}
@@ -149,10 +165,10 @@ export function SearchPage({ view = 'list', ResultList = BookmarkList }: SearchP
         >
           <summary ref={foldersSummaryRef}>Folders</summary>
           <nav aria-label="Folders">
-            {folderTrees.sources.map((browserTree) => (
+            {sourceTrees.map((sourceTree) => (
               <FolderTree
-                key={browserTree.sourceId}
-                browserTree={browserTree}
+                key={sourceTree.sourceId}
+                sourceTree={sourceTree}
                 searchFilters={searchFilters}
                 onChange={filterByFolder}
               />

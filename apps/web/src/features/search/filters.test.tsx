@@ -119,7 +119,7 @@ test('browser, domain and status are filters too, and each can be removed', asyn
 
   await waitForQuery('?domain=ops.example&sourceId=source-2&status=trashed');
 
-  await userEvent.click(screen.getByRole('button', { name: 'Remove browser filter Home Brave' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Remove source filter Home Brave' }));
 
   await waitForQuery('?domain=ops.example&status=trashed');
 
@@ -210,7 +210,7 @@ test('the same folder in another browser is not highlighted, and choosing a brow
   expect(memoryRouter.state.location.search).toBe('');
 });
 
-test.each(['Remove browser filter Work Chrome', 'Clear filters'])('“%s” also drops the folder', async (buttonName) => {
+test.each(['Remove source filter Work Chrome', 'Clear filters'])('“%s” also drops the folder', async (buttonName) => {
   const { memoryRouter } = renderApp('/?sourceId=source-1&folder=Bookmarks+bar&folder=');
 
   expect(await screen.findByRole('button', { name: 'Remove folder filter Bookmarks bar › Unnamed folder' })).toBeVisible();
@@ -220,13 +220,40 @@ test.each(['Remove browser filter Work Chrome', 'Clear filters'])('“%s” also
   expect(memoryRouter.state.location.search).toBe('');
 });
 
+test('an X account is a filter as well', async () => {
+  mswServer.use(
+    http.get('/v1/sources', () =>
+      HttpResponse.json({
+        items: [
+          { id: 'source-1', kind: 'browser', name: 'Work Chrome', deviceId: 'device-1', placements: 3 },
+          { id: 'source-x', kind: 'x', name: 'X (@ana)', accountHandle: 'ana', placements: 7 },
+        ],
+      }),
+    ),
+  );
+
+  renderApp('/');
+
+  await userEvent.click(await screen.findByRole('button', { name: 'X (@ana)' }));
+
+  await waitForQuery('?sourceId=source-x');
+
+  expect(screen.getAllByRole('button', { name: 'Work Chrome' })).toHaveLength(1);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Remove source filter X (@ana)' }));
+
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'X (@ana)' })).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
 test('folders that do not load can be tried again', async () => {
   mswServer.use(http.get('/v1/folders', () => errorResponse('NOT_FOUND', { message: 'Broken.' }), { once: true }));
 
   renderApp('/?sourceId=source-1');
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the folders. Broken.');
-  expect(screen.getByRole('button', { name: 'Remove browser filter One browser' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Remove source filter One source' })).toBeVisible();
 
   await userEvent.click(screen.getByRole('button', { name: 'Load folders again' }));
 

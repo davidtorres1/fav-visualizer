@@ -68,6 +68,59 @@ test('a row opens its details, with every place it’s saved in', async () => {
   expect(homeCopy).toHaveTextContent(/^Home BraveNot in a folderTitled “My guide”https:\/\/ops\.example\/guide#start$/);
 });
 
+test('a post on X can be read in full', async () => {
+  mswServer.use(
+    http.get('/v1/bookmarks/bookmark-1', () =>
+      HttpResponse.json({
+        ...guideDetail,
+        placements: [
+          {
+            sourceId: 'source-x',
+            sourceName: 'X (@me)',
+            kind: 'x',
+            postId: '42',
+            url: 'https://x.com/ana/status/42',
+            authorHandle: 'ana',
+            authorName: 'Ana Ruiz',
+            text: 'First line\nSee https://ops.example/more',
+            postedAt: '2026-02-03T12:00:00.000Z',
+            links: ['https://ops.example/more'],
+            media: [
+              { type: 'photo', url: 'https://pbs.twimg.com/media/a.jpg' },
+              { type: 'video', url: 'https://video.twimg.com/b.mp4' },
+            ],
+          },
+        ],
+      } satisfies BookmarkDetail),
+    ),
+  );
+
+  renderApp('/?id=bookmark-1');
+
+  const placementSection = await screen.findByRole('region', { name: 'Where it’s saved' });
+
+  expect(placementSection).toHaveTextContent('Ana Ruiz (@ana) · February 3, 2026');
+  expect(within(placementSection).getByText(/First line/).textContent).toBe('First line\nSee https://ops.example/more');
+
+  expect(within(placementSection).getByRole('link', { name: /February 3/ })).toHaveAttribute(
+    'href',
+    'https://x.com/ana/status/42',
+  );
+
+  expect(within(placementSection).getByRole('link', { name: 'https://ops.example/more' })).toHaveAttribute(
+    'href',
+    'https://ops.example/more',
+  );
+
+  const photoLink = within(placementSection).getByRole('link', { name: 'Photo 1' });
+
+  const videoLink = within(placementSection).getByRole('link', { name: 'Video 2' });
+
+  expect(photoLink.querySelector('img')).toHaveAttribute('src', 'https://pbs.twimg.com/media/a.jpg');
+  expect(videoLink).toHaveAttribute('href', 'https://video.twimg.com/b.mp4');
+  expect(videoLink.querySelector('img')).toBeNull();
+});
+
 test('closing takes only the id out of the URL, and Back does not open it again', async () => {
   const { memoryRouter } = renderApp('/devices');
 
@@ -141,7 +194,7 @@ test('a trashed bookmark says so', async () => {
   renderApp('/?id=bookmark-1');
 
   expect(await screen.findByText('This bookmark is in the trash.')).toBeVisible();
-  expect(screen.getByText('In none of your browsers.')).toBeVisible();
+  expect(screen.getByText('In none of your sources.')).toBeVisible();
 });
 
 test('closing twice quickly goes back only once', async () => {

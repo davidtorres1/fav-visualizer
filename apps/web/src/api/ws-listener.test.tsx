@@ -74,7 +74,8 @@ test('each message invalidates what it affects, and nothing else', async () => {
     bookmark: queryKeys.bookmark(BOOKMARK_ID),
     otherBookmark: queryKeys.bookmark(otherId),
     devices: queryKeys.devices,
-    // Not the one on screen, which loads again right away.
+    // Not the ones on screen, which load again right away.
+    sources: [...queryKeys.sources, 'other'],
     tags: [...queryKeys.tags, 'other'],
     cleanup: queryKeys.cleanupQueue('dead'),
   };
@@ -97,10 +98,10 @@ test('each message invalidates what it affects, and nothing else', async () => {
     });
   };
 
-  await findInvalidated({ type: 'bookmarks_changed', ids: [BOOKMARK_ID] }, ['list', 'bookmark', 'tags', 'cleanup']);
-  await findInvalidated({ type: 'bookmarks_changed', ids: [] }, ['list', 'bookmark', 'otherBookmark', 'tags', 'cleanup']);
-  // The panel of a bookmark names its browsers.
-  await findInvalidated({ type: 'devices_changed' }, ['bookmark', 'otherBookmark', 'devices']);
+  await findInvalidated({ type: 'bookmarks_changed', ids: [BOOKMARK_ID] }, ['list', 'bookmark', 'sources', 'tags', 'cleanup']);
+  await findInvalidated({ type: 'bookmarks_changed', ids: [] }, ['list', 'bookmark', 'otherBookmark', 'sources', 'tags', 'cleanup']);
+  // The panel of a bookmark names its sources.
+  await findInvalidated({ type: 'devices_changed' }, ['bookmark', 'otherBookmark', 'devices', 'sources']);
 });
 
 test('shows how far the tagging is', async () => {

@@ -46,6 +46,7 @@ export function startLiveUpdates({ queryClient, onLiveChange, onUnauthenticated 
         queryKeys.tags,
         queryKeys.taggingStatus,
         queryKeys.devices,
+        queryKeys.sources,
         queryKeys.cleanup,
       ]);
     },
@@ -102,12 +103,14 @@ function listAffectedKeys(serverMessage: ServerMessage): QueryKey[] {
         // How often each is used, and those that the AI made.
         queryKeys.tags,
         queryKeys.cleanup,
+        // How many each has.
+        queryKeys.sources,
         // Without ids, any may have changed.
         ...(serverMessage.ids.length === 0 ? [queryKeys.bookmarks] : serverMessage.ids.map(queryKeys.bookmark)),
       ];
     case 'devices_changed':
-      // Folders and the copies of a bookmark are listed under the name of their browser.
-      return [queryKeys.devices, queryKeys.folders, queryKeys.bookmarks];
+      // Folders and the copies of a bookmark are listed under the name of their source.
+      return [queryKeys.devices, queryKeys.sources, queryKeys.folders, queryKeys.bookmarks];
     default:
       return [];
   }

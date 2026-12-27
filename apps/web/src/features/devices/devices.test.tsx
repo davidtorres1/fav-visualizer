@@ -227,7 +227,7 @@ test('disconnects a browser only after confirming', async () => {
   });
 
   expect(screen.getByText('Home Brave')).toBeVisible();
-  expect(screen.getByRole('heading', { name: 'Browsers' })).toHaveFocus();
+  expect(screen.getByRole('heading', { name: 'Sources' })).toHaveFocus();
 });
 
 test('a disconnect that fails after closing its dialog is still told', async () => {
@@ -307,5 +307,5 @@ test('a list that does not load can be tried again', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
   expect(await screen.findByText('Work Chrome')).toBeVisible();
-  expect(screen.getByRole('heading', { name: 'Browsers' })).toHaveFocus();
+  expect(screen.getByRole('heading', { name: 'Sources' })).toHaveFocus();
 });

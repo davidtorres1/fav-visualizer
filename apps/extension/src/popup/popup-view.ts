@@ -180,8 +180,8 @@ function createConnectView({ wasRevoked }: { wasRevoked: boolean }): PopupView {
         'p',
         {},
         wasRevoked
-          ? 'Its bookmarks no longer sync. To connect it again, get a new code in the web app, under Browsers.'
-          : 'Get a code in the web app, under Browsers.',
+          ? 'Its bookmarks no longer sync. To connect it again, get a new code in the web app, under Sources.'
+          : 'Get a code in the web app, under Sources.',
       ),
       connectForm,
     ],

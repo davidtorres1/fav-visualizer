@@ -1,11 +1,12 @@
 import '../../styles/bookmark.css';
-import type { BookmarkDetail, Placement } from '@fav/shared';
+import type { BookmarkDetail } from '@fav/shared';
 import { useRef } from 'react';
 import { ApiError } from '../../api/api-error.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { useFocusRescue } from '../../lib/use-focus-rescue.ts';
 import { HealthSection } from './HealthSection.tsx';
 import { LowValueToggle } from './LowValueToggle.tsx';
+import { PlacementItem, placementKey } from './placements/PlacementItem.tsx';
 import { TagEditor } from './TagEditor.tsx';
 import { TitleEditor } from './TitleEditor.tsx';
 import { useDeleteBookmarks, useRestoreBookmarks } from './use-trash-actions.ts';
@@ -130,15 +131,11 @@ function BookmarkFacts({ bookmark }: { bookmark: BookmarkDetail }) {
       <section aria-label="Where it’s saved">
         <h3 className="panel-heading">Where it’s saved</h3>
         {placements.length === 0 ? (
-          <p>In none of your browsers.</p>
+          <p>In none of your sources.</p>
         ) : (
           <ul className="panel-placements">
             {placements.map((placement) => (
-              <PlacementItem
-                key={`${placement.sourceId} ${placement.kind === 'browser' ? placement.nodeId : placement.postId}`}
-                placement={placement}
-                bookmark={bookmark}
-              />
+              <PlacementItem key={placementKey(placement)} placement={placement} bookmark={bookmark} />
             ))}
           </ul>
         )}
@@ -155,27 +152,5 @@ function PageProblem({ content: { blocked, fetchError } }: { content: NonNullabl
 
   return fetchError === undefined ? null : (
     <p className="panel-problem">The page couldn’t be read. {fetchError}</p>
-  );
-}
-
-/** One copy. Its title and address only show when they differ from the bookmark's. */
-function PlacementItem({ placement, bookmark }: { placement: Placement; bookmark: BookmarkDetail }) {
-  if (placement.kind === 'x') {
-    return (
-      <li>
-        <p className="panel-source">{placement.sourceName}</p>
-      </li>
-    );
-  }
-
-  const { sourceName, folderPath, title, url } = placement;
-
-  return (
-    <li>
-      <p className="panel-source">{sourceName}</p>
-      <p>{folderPath.map((folderName) => folderName.trim() || 'Unnamed folder').join(' › ') || 'Not in a folder'}</p>
-      {title !== bookmark.title && <p>Titled “{title}”</p>}
-      {url !== bookmark.url && <p>{url}</p>}
-    </li>
   );
 }

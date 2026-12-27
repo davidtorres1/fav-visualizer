@@ -22,7 +22,7 @@ export function AppShell() {
           </Link>
           <NavLink to="/graph">Map</NavLink>
           <NavLink to="/tags">Tags</NavLink>
-          <NavLink to="/devices">Browsers</NavLink>
+          <NavLink to="/devices">Sources</NavLink>
           <NavLink to="/cleanup">Cleanup</NavLink>
           <NavLink to="/trash">Trash</NavLink>
         </nav>

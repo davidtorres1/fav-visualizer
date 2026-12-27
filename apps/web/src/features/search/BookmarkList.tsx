@@ -89,7 +89,7 @@ interface BookmarkRowProps {
 function BookmarkRow({ bookmark, sourceNames, onSelectDomain, onSelectTag, onOpenDetails, selection }: BookmarkRowProps) {
   const { id, url, title, domain, tags, sourceIds } = bookmark;
 
-  const browserNames = sourceIds.flatMap((sourceId) => sourceNames?.get(sourceId) ?? []);
+  const shownSourceNames = sourceIds.flatMap((sourceId) => sourceNames?.get(sourceId) ?? []);
 
   return (
     <li className="bookmark-row">
@@ -122,7 +122,7 @@ function BookmarkRow({ bookmark, sourceNames, onSelectDomain, onSelectTag, onOpe
           </button>
           <TagLinks tags={tags} onSelectTag={onSelectTag} />
           <HealthBadge bookmark={bookmark} />
-          {browserNames.length > 0 && <span className="bookmark-sources">{browserNames.join(', ')}</span>}
+          {shownSourceNames.length > 0 && <span className="bookmark-sources">{shownSourceNames.join(', ')}</span>}
         </p>
       </div>
       <button

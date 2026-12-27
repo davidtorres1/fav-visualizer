@@ -102,3 +102,17 @@
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
+
+.device-detail a {
+  color: inherit;
+}
+
+.device-list + .device-list,
+.devices-empty + .device-list {
+  margin-top: 1.5rem;
+}
+
+.devices-hint {
+  margin-top: 1.5rem;
+  color: var(--ink-soft);
+}
