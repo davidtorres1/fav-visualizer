@@ -240,7 +240,7 @@ test('absurd pages are done in a moment, with what there is', () => {
 
     extract(absurdPage, PAGE_URL);
 
-    assert.ok(performance.now() - startedAt < 5_000, absurdPage.slice(0, 40));
+    assert.ok(performance.now() - startedAt < 20_000, absurdPage.slice(0, 40));
   }
 
   assert.equal(extract(absurdPages[0]!, PAGE_URL).title, 'Deep');

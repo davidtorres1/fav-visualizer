@@ -17,6 +17,7 @@
     "db:new": "node scripts/db-new.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@fastify/cookie": "^11.1.6",
     "@fastify/rate-limit": "^11.3.1",
     "@fastify/type-provider-typebox": "^6.3.1",

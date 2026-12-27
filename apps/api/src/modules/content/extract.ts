@@ -6,7 +6,7 @@ import { findBlockade } from './blocked-page.ts';
 import { flattenHtml } from './flatten-html.ts';
 import { cutText, isLargerThan, readText, type PageDocument, type PageNode } from './page-text.ts';
 
-const MAX_EXCERPT_LENGTH = 8_000;
+export const MAX_EXCERPT_LENGTH = 8_000;
 
 const MAX_TITLE_LENGTH = 1_000;
 

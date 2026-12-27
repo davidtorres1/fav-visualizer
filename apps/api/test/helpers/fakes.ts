@@ -1,6 +1,7 @@
 import type { AppDeps } from '../../src/app.ts';
 import { createLogger } from '../../src/lib/logger.ts';
 import type { FetchedResponse, FetchResult, HttpFetcher } from '../../src/lib/http-fetcher.ts';
+import type { BookmarkToTag, LlmClient, TagChunkRequest } from '../../src/modules/tagging/llm-client.ts';
 
 export type LoggedLine = Record<string, unknown>;
 
@@ -65,4 +66,24 @@ export function createFakeFetcher(...fetchResults: FetchResult[]) {
   };
 
   return { httpFetcher, fetchedUrls };
+}
+
+/** Tags each bookmark as `chooseTags` says, and remembers what it was asked. */
+export function createFakeLlm(chooseTags: (bookmarkToTag: BookmarkToTag, chunkNumber: number) => string[]) {
+  const chunkRequests: TagChunkRequest[] = [];
+
+  const llmClient: LlmClient = {
+    tagChunk: async (chunkRequest) => {
+      chunkRequests.push(chunkRequest);
+
+      return {
+        results: chunkRequest.bookmarks.map((bookmarkToTag) => ({
+          bookmarkId: bookmarkToTag.id,
+          tags: chooseTags(bookmarkToTag, chunkRequests.length),
+        })),
+      };
+    },
+  };
+
+  return { llmClient, chunkRequests };
 }

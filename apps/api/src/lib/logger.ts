@@ -2,7 +2,7 @@ import { pino, type DestinationStream, type Logger, type LoggerOptions } from 'p
 import type { Config } from '../config.ts';
 
 /** Keys whose values never reach the log (TD §7). `set-cookie` carries the session too. */
-export const REDACTED_KEYS = ['authorization', 'cookie', 'set-cookie', 'token', 'password'];
+export const REDACTED_KEYS = ['authorization', 'cookie', 'set-cookie', 'token', 'password', 'x-api-key', 'apiKey'];
 
 // pino can't redact a key at any depth, so list it at each depth up to 3:
 // `req.headers.authorization` is depth 2, `err.config.headers.cookie` is depth 3.
