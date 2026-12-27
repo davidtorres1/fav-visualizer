@@ -4,6 +4,7 @@ import {
   PairResponse,
   SnapshotDoneResponse,
   SnapshotPartResponse,
+  WsTicketResponse,
   type ErrorCode,
   type EventsRequest,
   type OpResult,
@@ -61,6 +62,11 @@ export async function fetchOps(afterOpId: number): Promise<Static<typeof LooseOp
 
 export async function ackOps(opResults: OpResult[]): Promise<void> {
   await callAsDevice('/v1/sync/ops/ack', { body: { results: opResults }, responseSchema: Type.Null() });
+}
+
+/** Opens one WebSocket, soon. */
+export async function fetchWsTicket(): Promise<WsTicketResponse> {
+  return callAsDevice('/v1/ws-ticket', { body: {}, responseSchema: WsTicketResponse });
 }
 
 /** Calls with this browser's token, and marks it as revoked when the server refuses it. */

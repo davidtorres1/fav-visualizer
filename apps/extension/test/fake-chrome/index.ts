@@ -3,6 +3,7 @@ import { createFakeAlarms } from './alarms.ts';
 import { createFakeBookmarks } from './bookmarks.ts';
 import { createFakeRuntime } from './runtime.ts';
 import { createFakeStorage } from './storage.ts';
+import { createFakeWebSockets } from './web-socket.ts';
 
 export type FakeChrome = ReturnType<typeof installFakeChrome>;
 
@@ -18,7 +19,13 @@ export function installFakeChrome() {
 
   vi.stubGlobal('chrome', { bookmarks: bookmarksApi, storage: storageApi, alarms: alarmsApi, runtime: runtimeApi });
 
+  const { FakeWebSocket, openedSockets } = createFakeWebSockets();
+
+  vi.stubGlobal('WebSocket', FakeWebSocket);
+
   return {
+    /** Every WebSocket the worker made, oldest first. */
+    openedSockets,
     bookmarks: bookmarksApi,
     storage: storageApi,
     alarms: alarmsApi,

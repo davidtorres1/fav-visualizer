@@ -149,7 +149,7 @@ Browsers are the two-way source. Read-only sources like X use the simpler flow i
   - Between snapshots it sends **incremental events**: `created`, `changed`, `moved`, `removed`. A `changed` for a node the server doesn't have adds it, as a `created` would.
   - Events carry a client-generated `eventId`. Duplicates are ignored, so resending is always safe.
 - **Backend → browser.** When the app changes something, it writes **ops** into a per-device queue (`sync_ops`, ordered by `id`). There are three kinds: `create` into the fav-visualizer folder, `remove` a node, and `update` a title. The extension pulls ops after its cursor, applies them and acks each one as `applied`, `skipped` or `failed`.
-- **Live push.** Over WebSocket, the server only sends a nudge that ops are waiting; data always moves through the pull endpoint. If the socket is down, a `chrome.alarms` poll (every 1 min) does the same pull.
+- **Live push.** Over WebSocket, the server only sends a nudge that ops are waiting; data always moves through the pull endpoint. The extension also pulls when the socket opens, since earlier nudges aren't repeated. It pings every 20 s, which keeps Chrome from stopping its worker (Chrome 116 or newer), and reconnects when no answer comes. If the socket is down, a `chrome.alarms` poll (every 1 min) does the same pull.
 - **Echo guard.** When the extension applies a `create` op, Chrome fires `onCreated`. The extension marks that event with `originOpId`, so the backend links the new node to the op's bookmark instead of treating it as a new bookmark.
 - **Conflict rules:**
   1. **A delete from the app wins.** Once a bookmark is trashed, `changed` / `moved` events for its placements are ignored. Its `remove` ops are still delivered.

@@ -22,6 +22,8 @@ export default defineConfig({
   manifest: () => ({
     name: 'fav-visualizer',
     description: 'Keeps this browser’s bookmarks in sync with your fav-visualizer.',
+    // The first where an open WebSocket keeps the worker running.
+    minimum_chrome_version: '116',
     // unlimitedStorage: a large snapshot plus changes made offline can pass 10 MB.
     permissions: ['bookmarks', 'storage', 'unlimitedStorage', 'alarms'],
     host_permissions: [`${readApiOrigin()}/*`],

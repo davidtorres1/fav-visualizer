@@ -1,4 +1,5 @@
 import { defineBackground } from 'wxt/utils/define-background';
+import { startLiveConnection } from './api/ws.ts';
 import { onPopupRequest } from './messages.ts';
 import { createConnectAttempts } from './pairing/connect-attempt.ts';
 import { connectBrowser, disconnectBrowser } from './pairing/connection.ts';
@@ -51,6 +52,8 @@ export default defineBackground(() => {
   });
 
   startAlarms({ onSync: () => syncEngine.sync(), onDailySnapshot: sendNewSnapshot });
+
+  startLiveConnection({ onOpsAvailable: () => void syncEngine.sync() });
 
   chrome.bookmarks.onImportEnded.addListener(() => void sendNewSnapshot());
 });
