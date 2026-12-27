@@ -32,16 +32,25 @@ export type DbPool = Sql<DbTypes>;
  */
 export type Db = ISql<DbTypes>;
 
-export type AppName = 'fav-api' | 'fav-worker';
+export type AppName = 'fav-api' | 'fav-worker' | 'fav-migrate';
+
+export interface DbOptions {
+  /** 10 s by default. The worker raises it for long jobs; 0 turns it off (migrations). */
+  statementTimeoutMs?: number;
+}
 
 /** One pool per process (TD §4.1). */
-export function createDb(dbConfig: Pick<Config, 'DATABASE_URL'>, appName: AppName): DbPool {
+export function createDb(
+  dbConfig: Pick<Config, 'DATABASE_URL'>,
+  appName: AppName,
+  { statementTimeoutMs = 10_000 }: DbOptions = {},
+): DbPool {
   return postgres(dbConfig.DATABASE_URL, {
     transform: postgres.camel,
     types: dbTypeParsers,
     connection: {
       application_name: appName,
-      statement_timeout: 10_000,
+      statement_timeout: statementTimeoutMs,
       idle_in_transaction_session_timeout: 30_000,
     },
   });

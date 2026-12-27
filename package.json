@@ -11,7 +11,8 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
-    "db:migrate": "echo \"db:migrate: not wired yet (task 1.9)\" && exit 1"
+    "db:migrate": "pnpm --filter @fav/api db:migrate",
+    "db:new": "pnpm --filter @fav/api db:new"
   },
   "devDependencies": {
     "@eslint-react/eslint-plugin": "^5.30.9",

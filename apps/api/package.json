@@ -6,7 +6,9 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "db:migrate": "node --env-file-if-exists=../../.env src/db/migrate.ts",
+    "db:new": "node scripts/db-new.ts"
   },
   "dependencies": {
     "@fav/shared": "workspace:*",

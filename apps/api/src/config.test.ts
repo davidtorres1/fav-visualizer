@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ConfigError, loadConfig } from './config.ts';
+import { ConfigError, loadConfig, loadMigrationConfig } from './config.ts';
 
 const DATABASE_URL = 'postgres://fav_app:fav_app@localhost:5433/fav';
 
@@ -59,6 +59,17 @@ describe('loadConfig', () => {
         /PORT: must be integer/,
         /LOG_LEVEL: must be one of fatal, error, warn, info, debug, trace, silent/,
       ),
+    );
+  });
+
+  test('loadMigrationConfig needs only the migration URL', () => {
+    const MIGRATION_DATABASE_URL = 'postgres://fav_owner:fav_owner@localhost:5433/fav';
+
+    assert.deepEqual({ ...loadMigrationConfig({ MIGRATION_DATABASE_URL }) }, { LOG_LEVEL: 'info', MIGRATION_DATABASE_URL });
+
+    assert.throws(
+      () => loadMigrationConfig({ DATABASE_URL }),
+      configErrorMatching(/MIGRATION_DATABASE_URL: is required/),
     );
   });
 

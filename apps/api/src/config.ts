@@ -1,17 +1,28 @@
-import { Type, type Static } from 'typebox';
+import { Type, type Static, type TObject } from 'typebox';
 import { Value } from 'typebox/value';
 
 export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
+
+const PostgresUrl = Type.String({ pattern: '^postgres(ql)?://' });
+const LogLevel = Type.Enum([...LOG_LEVELS], { default: 'info' });
 
 const ConfigSchema = Type.Object({
   NODE_ENV: Type.Enum(['development', 'test', 'production'], { default: 'development' }),
   HOST: Type.String({ minLength: 1, default: '127.0.0.1' }),
   PORT: Type.Integer({ minimum: 1, maximum: 65535, default: 3000 }),
-  LOG_LEVEL: Type.Enum([...LOG_LEVELS], { default: 'info' }),
-  DATABASE_URL: Type.String({ pattern: '^postgres(ql)?://' }),
+  LOG_LEVEL: LogLevel,
+  DATABASE_URL: PostgresUrl,
 });
 
 export type Config = Readonly<Static<typeof ConfigSchema>>;
+
+/** `pnpm db:migrate` connects as the owner role, so it needs its own URL (TD §4.1 "Roles"). */
+const MigrationConfigSchema = Type.Object({
+  LOG_LEVEL: LogLevel,
+  MIGRATION_DATABASE_URL: PostgresUrl,
+});
+
+export type MigrationConfig = Readonly<Static<typeof MigrationConfigSchema>>;
 
 export class ConfigError extends Error {
   override name = 'ConfigError';
@@ -22,10 +33,21 @@ export class ConfigError extends Error {
  * on failure the error lists every bad or missing key and the process exits.
  */
 export function loadConfig(processEnv: NodeJS.ProcessEnv = process.env): Config {
+  return parseEnv(ConfigSchema, processEnv);
+}
+
+export function loadMigrationConfig(processEnv: NodeJS.ProcessEnv = process.env): MigrationConfig {
+  return parseEnv(MigrationConfigSchema, processEnv);
+}
+
+function parseEnv<EnvSchema extends TObject>(
+  envSchema: EnvSchema,
+  processEnv: NodeJS.ProcessEnv,
+): Readonly<Static<EnvSchema>> {
   // Only the keys we know: processEnv holds the whole shell environment.
   const knownEnvValues: Record<string, unknown> = {};
 
-  for (const [envKey, propertySchema] of Object.entries(ConfigSchema.properties)) {
+  for (const [envKey, propertySchema] of Object.entries(envSchema.properties)) {
     const envValue = processEnv[envKey];
 
     if (envValue === undefined || envValue === '') {
@@ -36,11 +58,11 @@ export function loadConfig(processEnv: NodeJS.ProcessEnv = process.env): Config 
     knownEnvValues[envKey] = Type.IsInteger(propertySchema) ? Number(envValue) : envValue;
   }
 
-  const configWithDefaults = Value.Default(ConfigSchema, knownEnvValues);
+  const configWithDefaults = Value.Default(envSchema, knownEnvValues);
 
   const problemsByKey = new Map<string, string>();
 
-  for (const validationError of Value.Errors(ConfigSchema, configWithDefaults)) {
+  for (const validationError of Value.Errors(envSchema, configWithDefaults)) {
     if (validationError.keyword === 'required') {
       for (const missingKey of validationError.params.requiredProperties) {
         problemsByKey.set(missingKey, 'is required');
@@ -67,5 +89,5 @@ export function loadConfig(processEnv: NodeJS.ProcessEnv = process.env): Config 
     throw new ConfigError(`Invalid environment:\n${problemLines.join('\n')}`);
   }
 
-  return Object.freeze(configWithDefaults as Static<typeof ConfigSchema>);
+  return Object.freeze(configWithDefaults as Static<EnvSchema>);
 }
