@@ -3,9 +3,11 @@ import { Value } from 'typebox/value';
 import { askWorker, type PopupRequest } from '../messages.ts';
 import { recentConnectError, remainingConnectMs, storedConnectAttempt } from '../pairing/connect-attempt.ts';
 import { BROWSER_NAMES, detectBrowser } from '../pairing/detect-browser.ts';
+import { storedSourceRun } from '../sources/source-runs.ts';
 import { storedPairing } from '../storage/pairing.ts';
 import { storedSyncStatus } from '../storage/sync-state.ts';
 import { createElement } from './create-element.ts';
+import { createXSource } from './x-source.ts';
 
 interface PopupView {
   elements: HTMLElement[];
@@ -13,7 +15,9 @@ interface PopupView {
   refresh: () => Promise<void>;
 }
 
-const FOLLOWED_KEYS = [storedPairing.storageKey, storedSyncStatus.storageKey, storedConnectAttempt.storageKey];
+const FOLLOWED_KEYS = [storedPairing, storedSyncStatus, storedConnectAttempt, storedSourceRun].map(
+  ({ storageKey }) => storageKey,
+);
 
 /** Shows the state of the connection in `popupRoot`, and follows its changes. */
 export async function startPopup(popupRoot: HTMLElement): Promise<void> {
@@ -52,6 +56,11 @@ export async function startPopup(popupRoot: HTMLElement): Promise<void> {
       void showCurrentState();
     }
   });
+
+  // Also changed in Chrome's own settings.
+  for (const permissionEvent of [chrome.permissions.onAdded, chrome.permissions.onRemoved]) {
+    permissionEvent.addListener(() => void showCurrentState());
+  }
 
   await showCurrentState();
 }
@@ -228,8 +237,10 @@ function createConnectedView(): PopupView {
     'Disconnect',
   );
 
+  const xSource = createXSource((mode) => sendRequest({ type: 'sync-source', kind: 'x', mode }));
+
   return {
-    elements: [heading, syncText, errorText, disconnectButton],
+    elements: [heading, syncText, errorText, xSource.element, disconnectButton],
 
     refresh: async () => {
       const { lastSyncedAt, lastError } = await storedSyncStatus.get();
@@ -239,6 +250,8 @@ function createConnectedView(): PopupView {
         : 'Waiting for the first sync.';
 
       errorText.textContent = lastError ?? '';
+
+      await xSource.refresh();
     },
   };
 }

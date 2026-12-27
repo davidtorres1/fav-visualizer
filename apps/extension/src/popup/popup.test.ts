@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { screen, waitFor } from '@testing-library/dom';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, test, vi } from 'vitest';
-import { installFakeChrome } from '../../test/fake-chrome/index.ts';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { installFakeChrome, type FakeChrome } from '../../test/fake-chrome/index.ts';
 import { onPopupRequest, type PopupRequest } from '../messages.ts';
 import { storedConnectAttempt } from '../pairing/connect-attempt.ts';
+import { storedSourceRun } from '../sources/source-runs.ts';
 import { storedPairing } from '../storage/pairing.ts';
 import { storedSyncStatus } from '../storage/sync-state.ts';
 import { startPopup } from './popup-view.ts';
@@ -15,8 +16,10 @@ const pairedState = {
   token: 'secret',
 } as const;
 
+let fakeChrome: FakeChrome;
+
 beforeEach(() => {
-  installFakeChrome();
+  fakeChrome = installFakeChrome();
 
   document.body.innerHTML = '<main id="popup"></main>';
 });
@@ -150,7 +153,7 @@ test('shows the last sync and its problem, follows changes, and disconnects', as
   await storedSyncStatus.set({ lastError: 'Can’t reach the server.' });
 
   await waitFor(() => {
-    expect(screen.getByRole('alert').textContent).toBe('Can’t reach the server.');
+    expect(screen.getAllByRole('alert').map(({ textContent }) => textContent)).toEqual(['Can’t reach the server.', '']);
   });
 
   expect(document.activeElement).toBe(disconnectButton);
@@ -202,4 +205,88 @@ test('a revoked browser is told so, and can connect again', async () => {
 
   expect(await screen.findByRole('heading', { name: 'This browser was disconnected' })).toBeTruthy();
   expect(screen.getByLabelText('Code')).toBeTruthy();
+});
+
+describe('X bookmarks', () => {
+  beforeEach(async () => {
+    await storedPairing.set(pairedState);
+  });
+
+  const findButton = (name: string) => screen.findByRole<HTMLButtonElement>('button', { name });
+
+  test('stay off when the user does not allow x.com', async () => {
+    fakeChrome.denyPermissionRequests();
+
+    await openPopup();
+
+    expect(screen.queryByRole('button', { name: 'Sync X' })).toBeNull();
+
+    await userEvent.click(await findButton('Turn on'));
+
+    expect(await screen.findByText('X stays off until you allow the extension to read x.com.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sync X' })).toBeNull();
+  });
+
+  test('can be turned on, synced and turned off', async () => {
+    const requestHandler = answerRequests(() => Promise.resolve());
+
+    await openPopup();
+
+    await userEvent.click(await findButton('Turn on'));
+
+    await userEvent.click(await findButton('Sync X'));
+    await userEvent.click(await findButton('Full X sync'));
+
+    expect(requestHandler.mock.calls.flat()).toEqual([
+      { type: 'sync-source', kind: 'x', mode: 'new' },
+      { type: 'sync-source', kind: 'x', mode: 'full' },
+    ]);
+
+    await userEvent.click(await findButton('Turn off'));
+
+    const turnOnButton = await findButton('Turn on');
+
+    expect(document.activeElement).toBe(turnOnButton);
+    expect(await chrome.permissions.contains({ origins: ['https://x.com/*'] })).toBe(false);
+  });
+
+  test('show the progress of a run, which cannot be started twice, and how it ended', async () => {
+    await chrome.permissions.request({ origins: ['https://x.com/*'] });
+
+    await storedSourceRun.set({ state: 'running', itemCount: 40 });
+
+    await openPopup();
+
+    expect(screen.getByRole('status').textContent).toContain('40 posts so far');
+    expect((await findButton('Sync X')).disabled).toBe(true);
+    expect((await findButton('Full X sync')).disabled).toBe(true);
+
+    await storedSourceRun.set({ state: 'ended', isComplete: false, itemCount: 41, problem: 'Its tab was closed.' });
+
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toBe(
+        'Not complete: stopped after 41 posts. Its tab was closed.',
+      );
+    });
+
+    expect((await findButton('Sync X')).disabled).toBe(false);
+
+    await storedSourceRun.set({ state: 'ended', isComplete: true, itemCount: 1 });
+
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toBe('Done. Read 1 post.');
+    });
+  });
+
+  test('says why a run could not start', async () => {
+    await chrome.permissions.request({ origins: ['https://x.com/*'] });
+
+    answerRequests(() => Promise.reject(new Error('A sync is already running.')));
+
+    await openPopup();
+
+    await userEvent.click(await findButton('Sync X'));
+
+    expect(await screen.findByText('A sync is already running.')).toBeTruthy();
+  });
 });

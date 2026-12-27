@@ -6,6 +6,11 @@ import { Value } from 'typebox/value';
 export const PopupRequest = Type.Union([
   Type.Object({ type: Type.Literal('connect'), code: Type.String({ minLength: 1, maxLength: 32 }), name: DeviceName }),
   Type.Object({ type: Type.Literal('disconnect') }),
+  Type.Object({
+    type: Type.Literal('sync-source'),
+    kind: Type.Literal('x'),
+    mode: Type.Union([Type.Literal('new'), Type.Literal('full')]),
+  }),
 ]);
 export type PopupRequest = Static<typeof PopupRequest>;
 

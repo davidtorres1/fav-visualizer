@@ -4,6 +4,7 @@ import { onPopupRequest } from './messages.ts';
 import { createConnectAttempts } from './pairing/connect-attempt.ts';
 import { connectBrowser, disconnectBrowser } from './pairing/connection.ts';
 import { createBatchQueue } from './sources/batch-queue.ts';
+import { createSourceRuns } from './sources/source-runs.ts';
 import { createOutbox } from './storage/outbox.ts';
 import { requestSnapshot } from './storage/snapshot-request.ts';
 import { startAlarms } from './sync/alarms.ts';
@@ -33,6 +34,8 @@ export default defineBackground(() => {
 
   const syncEngine = createSyncEngine({ outbox, batchQueue, echoGuard, whenCollected });
 
+  const sourceRuns = createSourceRuns({ batchQueue, onStored: () => void syncEngine.sync() });
+
   const sendNewSnapshot = async () => {
     await requestSnapshot().catch((storageError: unknown) => {
       console.warn('A snapshot could not be asked for; the next daily one makes up for it.', storageError);
@@ -43,12 +46,18 @@ export default defineBackground(() => {
 
   onPopupRequest(async (popupRequest) => {
     if (popupRequest.type === 'disconnect') {
-      await disconnectBrowser({ outbox, batchQueue, syncEngine });
+      await disconnectBrowser({ outbox, batchQueue, sourceRuns, syncEngine });
 
       return;
     }
 
-    await connectAttempts.run(() => connectBrowser(popupRequest, { outbox, batchQueue, syncEngine }));
+    if (popupRequest.type === 'sync-source') {
+      await sourceRuns.start(popupRequest.kind, popupRequest.mode);
+
+      return;
+    }
+
+    await connectAttempts.run(() => connectBrowser(popupRequest, { outbox, batchQueue, sourceRuns, syncEngine }));
 
     // The popup shows the connection without waiting for the first snapshot.
     void syncEngine.sync();
@@ -57,6 +66,8 @@ export default defineBackground(() => {
   startAlarms({ onSync: () => syncEngine.sync(), onDailySnapshot: sendNewSnapshot });
 
   startLiveConnection({ onOpsAvailable: () => void syncEngine.sync() });
+
+  chrome.permissions.onRemoved.addListener(({ origins = [] }) => void sourceRuns.stopIfForbidden(origins));
 
   chrome.bookmarks.onImportEnded.addListener(() => void sendNewSnapshot());
 });

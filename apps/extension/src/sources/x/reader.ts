@@ -1,5 +1,5 @@
 import type { SourceReader } from '../reader.ts';
-import { openBookmarksTab, X_HOST_PERMISSION } from './bookmarks-tab.ts';
+import { openBookmarksTab, removePageScripts, X_HOST_PERMISSION } from './bookmarks-tab.ts';
 import { runXReader } from './runner.ts';
 import { addUploadedPosts, forgetUploadedPosts, readUploadedPostIds } from './uploaded-posts.ts';
 
@@ -8,6 +8,7 @@ export const xReader: SourceReader<'x'> = {
   kind: 'x',
   hostPermissions: [X_HOST_PERMISSION],
   run: (runOptions) => runXReader(runOptions, { openPage: openBookmarksTab, readUploadedPostIds }),
+  cleanUp: removePageScripts,
   noteUploaded: addUploadedPosts,
   forgetUploads: forgetUploadedPosts,
 };

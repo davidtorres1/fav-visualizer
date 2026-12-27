@@ -29,6 +29,8 @@ export interface SourceReader<Kind extends ReadOnlySourceKind> {
   hostPermissions: string[];
   /** Rejects only when something unexpected breaks. */
   run(runOptions: RunOptions<Kind>): Promise<RunResult>;
+  /** Removes what a run left behind when Chrome stopped the worker. */
+  cleanUp(): Promise<void>;
   /** Called once the server has a batch. */
   noteUploaded(sourceBatch: BatchOf<Kind>): Promise<void>;
   /** For when the browser is disconnected: nothing counts as uploaded anymore. */

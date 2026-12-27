@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import { createFakeAlarms } from './alarms.ts';
 import { createFakeBookmarks } from './bookmarks.ts';
+import { createFakePermissions } from './permissions.ts';
 import { createFakeRuntime } from './runtime.ts';
 import { createFakeStorage } from './storage.ts';
 import { createFakeTabs } from './tabs.ts';
@@ -18,6 +19,8 @@ export function installFakeChrome() {
 
   const { runtimeApi, sendFromTab, ...fakeRuntime } = createFakeRuntime();
 
+  const { permissionsApi, denyRequests, ...fakePermissions } = createFakePermissions();
+
   const { tabsApi, scriptingApi, ...fakeTabs } = createFakeTabs();
 
   vi.stubGlobal('chrome', {
@@ -27,6 +30,7 @@ export function installFakeChrome() {
     runtime: runtimeApi,
     tabs: tabsApi,
     scripting: scriptingApi,
+    permissions: permissionsApi,
   });
 
   const { FakeWebSocket, openedSockets } = createFakeWebSockets();
@@ -43,6 +47,7 @@ export function installFakeChrome() {
     importBookmarks,
     fireAlarm,
     sendFromTab,
+    denyPermissionRequests: denyRequests,
     tabs: fakeTabs,
 
     /**
@@ -50,7 +55,7 @@ export function installFakeChrome() {
      * alarms stay; listeners and module state are gone. Import the modules again after it.
      */
     stopWorker() {
-      for (const fakeApi of [fakeBookmarks, fakeStorage, fakeAlarms, fakeRuntime, fakeTabs]) {
+      for (const fakeApi of [fakeBookmarks, fakeStorage, fakeAlarms, fakeRuntime, fakeTabs, fakePermissions]) {
         fakeApi.removeAllListeners();
       }
 
