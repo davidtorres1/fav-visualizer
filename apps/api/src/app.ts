@@ -27,9 +27,11 @@ import { syncRoutes } from './modules/sync/routes.ts';
 import { createOpsService } from './modules/sync/ops-service.ts';
 import { createSyncService } from './modules/sync/service.ts';
 import { createSnapshotService } from './modules/sync/snapshot.ts';
+import { createJobQueue } from './jobs/job-queue.ts';
 import { authPlugin } from './plugins/auth.ts';
 import { dbPlugin } from './plugins/db.ts';
 import { errorHandlerPlugin, handleRouterError } from './plugins/error-handler.ts';
+import { jobsPlugin } from './plugins/jobs.ts';
 import { rateLimitPlugin } from './plugins/rate-limit.ts';
 import { realtimePlugin } from './plugins/realtime.ts';
 import { requestLogPlugin } from './plugins/request-log.ts';
@@ -90,6 +92,8 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   await app.register(rateLimitPlugin);
 
+  const jobQueue = createJobQueue('fav-api', appDeps);
+
   const serviceDeps = { ...appDeps, notifier: createNotifier() };
 
   const authService = createAuthService(serviceDeps);
@@ -109,6 +113,8 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
   const hub = createHub({ ...appDeps, authService, devicesService });
 
   await app.register(realtimePlugin, { hub });
+
+  await app.register(jobsPlugin, { jobQueue });
 
   await app.register(authPlugin, { authService, devicesService });
 

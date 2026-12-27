@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { ReservedSql } from "postgres";
 import { ConfigError, loadMigrationConfig } from "../config.ts";
 import { createLogger } from "../lib/logger.ts";
+import { installBossSchema } from "./boss-schema.ts";
 import { createDb, type DbPool } from "./client.ts";
 
 // The runner from TD §4.1 "Migrations". The only other file allowed to use
@@ -71,6 +72,8 @@ async function runMigrationsCommand() {
           "migration applied",
         ),
     });
+
+    await installBossSchema(migrationConfig.MIGRATION_DATABASE_URL);
 
     migrationLogger.info(
       appliedMigrations.length

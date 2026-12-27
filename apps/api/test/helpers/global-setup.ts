@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { installBossSchema } from '../../src/db/boss-schema.ts';
 import { createDb } from '../../src/db/client.ts';
 import { migrate } from '../../src/db/migrate.ts';
 import {
@@ -21,15 +22,19 @@ export async function globalSetup() {
 
   await asOwner((ownerPool) => ownerPool`create database ${ownerPool(templateName)}`);
 
+  const templateUrl = databaseUrl(testMigrationDbConfig.DATABASE_URL, templateName);
+
   // Closed again before any test starts: Postgres can't clone a database in use.
   const templatePool = createDb(
-    { DATABASE_URL: databaseUrl(testMigrationDbConfig.DATABASE_URL, templateName) },
+    { DATABASE_URL: templateUrl },
     'fav-migrate',
     { statementTimeoutMs: 0, maxConnections: 1 },
   );
 
   try {
     await migrate(templatePool);
+
+    await installBossSchema(templateUrl);
   } catch (migrationError) {
     await templatePool.end();
 
