@@ -4,5 +4,6 @@
  */
 export const queryKeys = {
   isLoggedIn: ['is-logged-in'] as const,
+  devices: ['devices'] as const,
   serverHealth: ['server-health'] as const,
 };

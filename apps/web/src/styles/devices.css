@@ -1,0 +1,104 @@
+.devices {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem;
+}
+
+.devices-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.devices-empty {
+  color: var(--ink-soft);
+}
+
+.devices-problem {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.device-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.device-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 1rem 1.25rem;
+}
+
+.device-row + .device-row {
+  border-top: 1px solid var(--line);
+}
+
+.device-text {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.device-name {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.device-detail {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+.device-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.rename-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.rename-form .text-input {
+  flex: 1 1 14rem;
+  width: auto;
+}
+
+.rename-form .field-error {
+  flex-basis: 100%;
+}
+
+.pairing-code {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.pairing-code-text {
+  font: 600 clamp(1.75rem, 9vw, 2.5rem) / 1.1 var(--font-code);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.pairing-code-time {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}

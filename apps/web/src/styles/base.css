@@ -75,7 +75,8 @@ textarea {
   cursor: pointer;
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled='true'] {
   opacity: 0.6;
   cursor: default;
 }
@@ -139,6 +140,81 @@ textarea {
   font: 700 1.125rem/1 var(--font-display);
   letter-spacing: -0.01em;
   text-decoration: none;
+}
+
+.app-nav {
+  display: flex;
+  gap: 1.25rem;
+  margin-right: auto;
+  padding-left: 0.75rem;
+}
+
+.app-nav a {
+  color: var(--ink-soft);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.app-nav a:hover {
+  color: var(--ink);
+}
+
+.app-nav a[aria-current='page'] {
+  color: var(--ink);
+  text-decoration: underline 2px var(--ribbon);
+  text-underline-offset: 0.35em;
+}
+
+.page-title {
+  font: 700 2rem/1.1 var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+/* Focused by code only, to say where the keyboard is after a change. */
+.page-title:focus {
+  outline: none;
+}
+
+.dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.75rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  box-shadow: 0 16px 48px rgb(10 18 25 / 30%);
+}
+
+/* Not on .dialog itself: that would also show it while it's closed. */
+.dialog > * + * {
+  margin-top: 1.25rem;
+}
+
+.dialog::backdrop {
+  background: rgb(10 18 25 / 45%);
+}
+
+.dialog-title {
+  font: 700 1.5rem/1.15 var(--font-display);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* For screen readers only. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* For a wait that is usually too short to be worth a message. */

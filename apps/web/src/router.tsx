@@ -3,6 +3,7 @@ import { AppShell } from './components/AppShell.tsx';
 import { RouteErrorBoundary } from './components/ErrorBoundary.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
 import { RequireAuth } from './features/auth/RequireAuth.tsx';
+import { DevicesPage } from './features/devices/DevicesPage.tsx';
 import { HomePage } from './features/home/HomePage.tsx';
 
 function RouteOutlet() {
@@ -41,6 +42,7 @@ export function createAppRoutes(extraRoutes: RouteObject[] = []): RouteObject[] 
                   element: <RouteOutlet />,
                   children: [
                     { index: true, element: <HomePage /> },
+                    { path: 'devices', element: <DevicesPage /> },
                     ...extraRoutes,
                     { path: '*', element: <NotFoundPage /> },
                   ],
