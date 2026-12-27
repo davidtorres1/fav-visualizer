@@ -62,7 +62,7 @@ This plan splits the build order of the technical design (§9) into small tasks.
 | 3.6 | Web filters and folder tree | 3.5 |
 | 3.7 | Web bookmark detail panel | 3.5 |
 | **M4** | **Two-way sync** | |
-| 4.1 | Migration 0004: `sync_ops`, `ws_tickets` | 2.1 |
+| 4.1 | Migration 0005: `sync_ops`, `ws_tickets` | 2.1 |
 | 4.2 | Shared schemas: ops, acks, WebSocket | 2.2 |
 | 4.3 | Op queue service, pull and ack routes | 2.5, 2.13, 4.1, 4.2 |
 | 4.4 | Trash, restore, bulk delete, empty trash | 3.4, 4.3 |
@@ -78,13 +78,13 @@ This plan splits the build order of the technical design (§9) into small tasks.
 | **M5** | **Content and cards** | |
 | 5.1 | `safe-fetch` with SSRF guard | 1.7 |
 | 5.2 | Jobs plugin and worker entry | 1.12 |
-| 5.3 | Migration 0005: `page_content`, search trigger update | 3.1 |
+| 5.3 | Migration 0006: `page_content`, search trigger update | 3.1 |
 | 5.4 | HTML extraction (pure) | 1.2 |
 | 5.5 | `content.fetch` job, enqueue and backfill | 2.5, 4.5, 5.1–5.4 |
 | 5.6 | Content in API responses | 3.4, 5.5 |
 | 5.7 | Web cards view | 3.5, 5.6 |
 | **M6** | **Cleanup** | |
-| 6.1 | Migration 0006: `link_health`, `link_checks` | 2.1 |
+| 6.1 | Migration 0007: `link_health`, `link_checks` | 2.1 |
 | 6.2 | Link-check classifier and flag rule (pure) | 1.5 |
 | 6.3 | Link-check scheduling, job and "check now" | 2.13, 5.1, 5.2, 6.1, 6.2 |
 | 6.4 | Low-value flag | 3.4 |
@@ -93,7 +93,7 @@ This plan splits the build order of the technical design (§9) into small tasks.
 | 6.7 | Web cleanup queue and health badges | 3.7, 6.5 |
 | **M7** | **Tagging** | |
 | 7.1 | `normalizeTagName` | 1.2 |
-| 7.2 | Migration 0007: tags | 2.1 |
+| 7.2 | Migration 0008: tags | 2.1 |
 | 7.3 | Tags module | 3.4, 7.1, 7.2 |
 | 7.4 | Tag filters and tags in bookmark responses | 3.3, 7.3 |
 | 7.5 | Tag result processing (pure) | 7.1 |
@@ -451,9 +451,9 @@ flowchart LR
 
 #### 3.3 Bookmark search repo
 - **Objective:** The search query with filters, ranking and cursor pagination (TD §4.1 rule 3, §5 "Search").
-- **Files affected:** `apps/api/src/modules/bookmarks/repo.ts`, `apps/api/src/modules/bookmarks/cursor.ts`, tests.
+- **Files affected:** `apps/api/src/modules/bookmarks/search-repo.ts`, `apps/api/src/modules/bookmarks/cursor.ts`, `apps/api/src/db/migrations/0004_search_accents.sql`, tests.
 - **Dependencies:** 3.1, 3.2
-- **Expected outcome:** One `search(filters, page)` built from fragments. `q` matches `title % q OR normalized_url % q OR search @@ websearch_to_tsquery(q)` and ranks by a weighted sum of `similarity()` and `ts_rank()`. Filters: domain, source (via placements), folder path prefix, status. Sorts from a fixed map. Opaque cursor encodes the sort key + id. `limit + 1` to compute `nextCursor`.
+- **Expected outcome:** One `search(filters, page)` built from fragments. Every word of `q` must match: `search_title %> word OR normalized_url %> word OR search @@ plainto_tsquery(word)`. Compared as a whole (`title % q`), a misspelt word is lost in a long title. Ranks by a weighted sum of `word_similarity()`, `ts_rank()` and `similarity()`. Filters: domain, source (via placements), folder path prefix, status. Sorts from a fixed map. Opaque cursor encodes the sort key + id. `limit + 1` to compute `nextCursor`.
 - **Verification criteria:** Repo tests on seeded rows: a typo (`kubernets`) finds "Kubernetes"; a word in the domain matches; every filter narrows correctly and filters combine; paging through 120 rows with `limit=50` returns each row exactly once, for every sort; `q` containing `%`, `'` and `&` doesn't error.
 
 #### 3.4 Bookmark read routes and folder tree
@@ -490,9 +490,9 @@ flowchart LR
 
 ### M4 — Two-way sync
 
-#### 4.1 Migration 0004: `sync_ops`, `ws_tickets`
+#### 4.1 Migration 0005: `sync_ops`, `ws_tickets`
 - **Objective:** The per-device op queue and WebSocket ticket tables (TD §4).
-- **Files affected:** `apps/api/src/db/migrations/0004_sync_ops.sql`.
+- **Files affected:** `apps/api/src/db/migrations/0005_sync_ops.sql`.
 - **Dependencies:** 2.1
 - **Expected outcome:** `sync_ops` with CHECKs on `type`/`status`, the partial index `(device_id, id) where status = 'pending'`, and `app_role` usage on its sequence. `ws_tickets` as in TD §4.
 - **Verification criteria:** Migration applies; an op with `type = 'move'` hits the CHECK; deleting the device cascades to its ops.
@@ -626,9 +626,9 @@ flowchart LR
 - **Expected outcome:** One place that defines queues, retry policies (transient: 5 retries with exponential backoff), dead-letter queues and cron schedules. `enqueue(tx, queue, data)` uses the adapter so the job commits with the data write. `worker.ts` loads config, starts pg-boss, registers handlers and shuts down gracefully.
 - **Verification criteria:** Tests: a job enqueued in a transaction that rolls back is never seen; one that commits is; a handler failing with a transient error is retried, a permanent one isn't. One light test that a cron schedule is registered (TD §8 "Jobs").
 
-#### 5.3 Migration 0005: `page_content`, search trigger update
+#### 5.3 Migration 0006: `page_content`, search trigger update
 - **Objective:** Content storage and full-text search over the excerpt.
-- **Files affected:** `apps/api/src/db/migrations/0005_page_content.sql`.
+- **Files affected:** `apps/api/src/db/migrations/0006_page_content.sql`.
 - **Dependencies:** 3.1
 - **Expected outcome:** `page_content` from TD §4, including `origin`. The search trigger function now adds the excerpt (weight `C`), and a trigger on `page_content` insert/update refreshes the bookmark's `search`.
 - **Verification criteria:** Inserting `page_content` for a bookmark makes it match a word that's only in the excerpt.
@@ -667,9 +667,9 @@ flowchart LR
 
 ### M6 — Cleanup
 
-#### 6.1 Migration 0006: `link_health`, `link_checks`
+#### 6.1 Migration 0007: `link_health`, `link_checks`
 - **Objective:** Link-check state and history tables (TD §4).
-- **Files affected:** `apps/api/src/db/migrations/0006_link_health.sql`.
+- **Files affected:** `apps/api/src/db/migrations/0007_link_health.sql`.
 - **Dependencies:** 2.1
 - **Expected outcome:** Both tables with CHECKs on `last_outcome` and `flagged_reason`, and the two indexes from TD §4. Existing bookmarks get a `link_health` row with `next_check_at` spread over the next 7 days.
 - **Verification criteria:** Migration applies on a DB with bookmarks; every bookmark has a row; `next_check_at` values span about 7 days.
@@ -729,9 +729,9 @@ flowchart LR
 - **Expected outcome:** Lowercase, trim, collapse and hyphenate spaces, singularize with an exceptions list.
 - **Verification criteria:** Table tests (TD §8): `"React Hooks"` → `react-hook`; `css`, `news`, `kubernetes`, `aws` unchanged; `"  Databases "` → `database`; empty or whitespace-only → rejected.
 
-#### 7.2 Migration 0007: tags
+#### 7.2 Migration 0008: tags
 - **Objective:** `tags`, `tag_aliases`, `bookmark_tags`, `bookmark_tag_exclusions` (TD §4).
-- **Files affected:** `apps/api/src/db/migrations/0007_tags.sql`.
+- **Files affected:** `apps/api/src/db/migrations/0008_tags.sql`.
 - **Dependencies:** 2.1
 - **Expected outcome:** Tables with named constraints (`tags_name_uq`, …) and CHECKs on `created_by`/`source`.
 - **Verification criteria:** Migration applies; a duplicate tag name hits `tags_name_uq`; deleting a tag cascades to `bookmark_tags` and aliases.

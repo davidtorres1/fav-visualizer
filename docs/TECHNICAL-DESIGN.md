@@ -255,10 +255,11 @@ bookmarks
   low_value_at (nullable),
   title_updated_at (last title edit, in the app or a browser; rule 4 in §3.1),
   tagging_status ('pending'|'done'|'failed'), tagging_error, tagged_at,
-  search tsvector GENERATED (title + domain + content excerpt via trigger),
+  search_title (title in lower case without accents, via trigger),
+  search tsvector GENERATED (search_title + domain + content excerpt via trigger),
   created_at, updated_at
   UNIQUE INDEX (md5(normalized_url)) -- an index entry can't hold the longest URLs
-  INDEX gin (title gin_trgm_ops), gin (normalized_url gin_trgm_ops), gin (search)
+  INDEX gin (search_title gin_trgm_ops), gin (normalized_url gin_trgm_ops), gin (search)
   INDEX (status, created_at DESC)
   INDEX (created_at) WHERE tagging_status = 'pending'
 
@@ -337,7 +338,7 @@ All queries are hand-written SQL. There's no ORM and no query builder. The SQL i
 **Client (`db/client.ts`).** One postgres.js instance per process (API and worker), created from config:
 - `transform: postgres.camel`: result columns come back camelCased (`created_at` → `createdAt`), and the `db(rows, …columns)` insert helper maps camelCase keys back to snake_case.
 - `int8` is parsed to `number`, so `count(*)` and `sync_ops.id` aren't strings. Op ids stay far below 2⁵³.
-- Per-connection settings: `statement_timeout` 10 s (the worker raises it for long jobs), `idle_in_transaction_session_timeout` 30 s, `plan_cache_mode = force_custom_plan` (so prepared statements don't keep a plan made for a nearly empty table), `application_name` (`fav-api` / `fav-worker`).
+- Per-connection settings: `statement_timeout` 10 s (the worker raises it for long jobs), `idle_in_transaction_session_timeout` 30 s, `plan_cache_mode = force_custom_plan` (so prepared statements don't keep a plan made for a nearly empty table), `pg_trgm.word_similarity_threshold` 0.45 (how close a misspelt word must be), `application_name` (`fav-api` / `fav-worker`).
 - Exports `type Db = ISql`: any handle a query runs on (the pool, a transaction or a reserved connection), so a repo works the same inside or outside a transaction. `type DbPool = Sql` is the pool itself, which services use to `begin` transactions. In postgres.js v4 a transaction handle shares `ISql` with the pool but isn't a `Sql`.
 
 **Writing queries.** Every query is a tagged template on a `Db` handle:
@@ -393,7 +394,7 @@ Rules:
    The `db(value)` identifier helper is never passed user input.
 4. **Lists use arrays, not `IN (…)` strings:** `= any(${ids}::uuid[])`. Bulk inserts use `` db`insert into placements ${db(rows, 'bookmarkId', 'sourceId', 'externalId', …)}` ``, with the column list always explicit and batches sized to stay under Postgres's 65,535-parameter limit (a 2,000-node snapshot part is ~20k).
 5. **No `select *`.** Each query lists its columns, so its row type matches what it actually selects, and a new sensitive column (like `token_hash`) is never fetched by accident.
-6. **`LIKE` input is escaped** with `escapeLike()` from `db/`. Search uses `pg_trgm` operators and `websearch_to_tsquery(${q})`, which take the raw query as a parameter.
+6. **`LIKE` input is escaped** with `escapeLike()` from `db/`. Search uses `pg_trgm` operators and `plainto_tsquery('simple', …)`, which take the raw query as a parameter. The search column uses the `simple` configuration too: titles come in more than one language, so words aren't stemmed.
 
 **Row types.** Each repo declares the row type next to its query and passes it as `db<Row[]>`. That generic is a type assertion, not a runtime check. What keeps it honest: explicit column lists (rule 5), the type sitting right beside the SQL, and integration tests that run every repo query against the real migrated schema (§8). Repos return rows; services map them to API shapes.
 
@@ -513,7 +514,7 @@ Server messages: `{ type: 'ops_available' }` (devices); `{ type: 'bookmarks_chan
 | `DELETE /v1/trash` | — | `{ deleted }` (empty the trash now) |
 | `GET /v1/folders` | — | `{ sources: { sourceId, name, tree: FolderNode[] }[] }` (browser sources); `FolderNode = { name, count, children: FolderNode[] }`, where `count` includes subfolders |
 
-Search: `q` matches trigram similarity on title and URL, OR full-text search over title, domain and excerpt, then ranks the results by combining both scores. The client debounces input (~150 ms). Several `tag[]` values match bookmarks with **any** of the tags.
+Search: every word of `q` must match, either by trigram similarity to a word of the title or URL (typos, beginnings of words) or by full-text search over title, domain and excerpt. The results are ranked by combining both scores. Accents make no difference. There are no search operators. The client debounces input (~150 ms). Several tags match bookmarks with **any** of them. `tag[]` holds tag ids, as repeated `tag=` parameters. `folder` is a path from the root down, with one `folder=` per name, since a folder name can contain any separator; it includes subfolders.
 
 ### Cleanup (web)
 | Method & path | Request | Response |

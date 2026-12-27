@@ -51,6 +51,8 @@ export function createDb(
     max: maxConnections,
     transform: postgres.camel,
     types: dbTypeParsers,
+    // Printed to the console by default, such as for a title too long to index.
+    onnotice: () => undefined,
     connection: {
       application_name: appName,
       statement_timeout: statementTimeoutMs,
@@ -58,6 +60,10 @@ export function createDb(
       // Prepared statements would otherwise keep a plan made when a table was
       // still small, and scan it whole once the first syncs have filled it.
       plan_cache_mode: 'force_custom_plan',
+      // How close a word must be to match in a search: low enough for a typo in
+      // a long word. The default, 0.6, misses swapped letters ("postgers"). In a
+      // short word they are still missed ("dokcer"); any lower, and too much matches.
+      'pg_trgm.word_similarity_threshold': 0.45,
     },
   });
 }

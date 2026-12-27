@@ -24,7 +24,7 @@ describe('the search column', () => {
       title: 'Programación con Pods',
     });
 
-    assert.deepEqual(await findIds(db, 'programación'), [bookmarkId]);
+    assert.deepEqual(await findIds(db, 'programacion'), [bookmarkId]);
     assert.deepEqual(await findIds(db, 'kubernetes'), [bookmarkId]);
     assert.deepEqual(await findIds(db, 'intro'), []);
   });
@@ -107,8 +107,8 @@ test('typos and words are looked up through the indexes', async () => {
     return planRows.map((planRow) => Object.values(planRow)[0]).join('\n');
   };
 
-  assert.match(await explainPlan(db`title % 'kubernets'`), /bookmarks_title_trgm_idx/);
-  assert.match(await explainPlan(db`normalized_url % 'kubernets'`), /bookmarks_url_trgm_idx/);
+  assert.match(await explainPlan(db`search_title %> 'kubernets'`), /bookmarks_search_title_trgm_idx/);
+  assert.match(await explainPlan(db`normalized_url %> 'kubernets'`), /bookmarks_url_trgm_idx/);
   assert.match(
     await explainPlan(db`search @@ websearch_to_tsquery('simple', 'kubernetes')`),
     /bookmarks_search_idx/,
