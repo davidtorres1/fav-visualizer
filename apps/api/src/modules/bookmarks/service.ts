@@ -32,6 +32,8 @@ const MAX_SEARCH_WORDS = 10;
 
 const DEFAULT_PAGE_SIZE = 50;
 
+const PURGE_BATCH_SIZE = 500;
+
 const MAX_TITLE_LENGTH = 1_000;
 
 /** Encoding makes some addresses longer than what was typed. */
@@ -101,6 +103,18 @@ export function createBookmarksService({
 
   const trashForUser = (bookmarkIds: string[]) =>
     writeAlone((transaction) => trashInApp(transaction, bookmarkIds, 'user'));
+
+  function purgeTrash(purgedPart: Parameters<ReturnType<typeof bookmarksRepo>['purgeTrash']>[1]): Promise<number> {
+    return writeAlone(async (transaction) => {
+      const deletedCount = await bookmarksRepo(transaction).purgeTrash(readOnlyKinds(), purgedPart);
+
+      if (deletedCount > 0) {
+        await notifier.notify(transaction, { type: 'bookmarks_changed', ids: [] });
+      }
+
+      return deletedCount;
+    });
+  }
 
   /** Adds bookmarks for URLs seen for the first time. Returns their ids by normalized URL. */
   async function createFromSource(transaction: Db, incomingBookmarks: IncomingBookmark[]): Promise<Map<string, string>> {
@@ -290,15 +304,14 @@ export function createBookmarksService({
 
     /** The browsers still get the `remove` ops that are waiting. */
     async emptyTrash(): Promise<number> {
-      return writeAlone(async (transaction) => {
-        const deletedCount = await bookmarksRepo(transaction).purgeTrash(readOnlyKinds());
+      return purgeTrash({ trashedBefore: null, limit: null });
+    },
 
-        if (deletedCount > 0) {
-          await notifier.notify(transaction, { type: 'bookmarks_changed', ids: [] });
-        }
-
-        return deletedCount;
-      });
+    /** In several transactions, so that syncs don't wait long. */
+    async purgeTrashedBefore(trashedBefore: Date) {
+      while ((await purgeTrash({ trashedBefore, limit: PURGE_BATCH_SIZE })) > 0) {
+        // Until nothing is left.
+      }
     },
 
     async list(listQuery: BookmarkListQuery): Promise<BookmarkPage> {

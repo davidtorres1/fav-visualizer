@@ -23,6 +23,8 @@ export interface JobPayloads {
   'linkcheck.check': { bookmarkId: string };
   /** Scheduled jobs come without data. */
   'linkcheck.scan': null;
+  'maintenance.prune': null;
+  'trash.purge': null;
 }
 
 export type QueueName = keyof JobPayloads;
@@ -37,4 +39,6 @@ export const queueDefinitions: Record<QueueName, QueueDefinition> = {
   },
   // The next one makes up for one that failed.
   'linkcheck.scan': { options: { retryLimit: 0 }, concurrency: 1, cron: '*/10 * * * *' },
+  'maintenance.prune': { options: { ...TRANSIENT_RETRIES, expireInSeconds: 900 }, concurrency: 1, cron: '40 3 * * *' },
+  'trash.purge': { options: { ...TRANSIENT_RETRIES, expireInSeconds: 900 }, concurrency: 1, cron: '10 3 * * *' },
 };

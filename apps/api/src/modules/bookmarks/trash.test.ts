@@ -272,7 +272,12 @@ test('emptying the trash keeps a tombstone for copies that the app cannot remove
   await createPlacement(db, { bookmarkId: trashedId, sourceId: xSource!.id, externalId: '1' });
   await createPlacement(db, { bookmarkId: activeId, sourceId: xSource!.id, externalId: '2' });
 
-  assert.equal(await bookmarksRepo(db).purgeTrash(['x'] as string[] as SourceKind[]), 1);
+  const purgedCount = await bookmarksRepo(db).purgeTrash(['x'] as string[] as SourceKind[], {
+    trashedBefore: null,
+    limit: null,
+  });
+
+  assert.equal(purgedCount, 1);
 
   const leftPlacements = await db`select external_id, bookmark_id from placements order by external_id`;
 

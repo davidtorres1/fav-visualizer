@@ -1,8 +1,12 @@
+import type { DbPool } from '../db/client.ts';
+import type { Clock } from '../lib/clock.ts';
+import type { BookmarksService } from '../modules/bookmarks/service.ts';
 import { fetchContentJob } from '../modules/content/jobs.ts';
 import type { ContentService } from '../modules/content/service.ts';
 import type { CheckScheduler } from '../modules/linkcheck/check-scheduler.ts';
 import { checkLinkJob, scanDueLinksJob } from '../modules/linkcheck/jobs.ts';
 import type { LinkcheckService } from '../modules/linkcheck/service.ts';
+import { pruneJob, purgeTrashJob } from './maintenance.ts';
 import type { JobPayloads, QueueName } from './queues.ts';
 
 export interface JobAttempt {
@@ -19,6 +23,9 @@ export interface JobHandlerDeps {
   contentService: Pick<ContentService, 'fetchContent'>;
   checkScheduler: Pick<CheckScheduler, 'enqueueDue'>;
   linkcheckService: Pick<LinkcheckService, 'checkBookmark'>;
+  bookmarksService: Pick<BookmarksService, 'purgeTrashedBefore'>;
+  db: DbPool;
+  clock: Clock;
 }
 
 /**
@@ -34,10 +41,13 @@ export function createJobHandlers({
   contentService,
   checkScheduler,
   linkcheckService,
+  ...maintenanceDeps
 }: JobHandlerDeps): Required<JobHandlers<Pick<JobPayloads, QueueName>>> {
   return {
     'content.fetch': fetchContentJob(contentService),
     'linkcheck.check': checkLinkJob(linkcheckService),
     'linkcheck.scan': scanDueLinksJob(checkScheduler),
+    'maintenance.prune': pruneJob(maintenanceDeps),
+    'trash.purge': purgeTrashJob(maintenanceDeps),
   };
 }

@@ -149,20 +149,31 @@ export function bookmarksRepo(db: Db) {
     },
 
     /**
-     * Deletes everything in the trash for good. Copies in sources of the kinds the
+     * Deletes bookmarks in the trash for good. Copies in sources of the kinds the
      * app can't remove from stay as tombstones, so that they don't come back.
      */
-    async purgeTrash(readOnlyKinds: SourceKind[]): Promise<number> {
+    async purgeTrash(
+      readOnlyKinds: SourceKind[],
+      { trashedBefore, limit }: { trashedBefore: Date; limit: number } | { trashedBefore: null; limit: null },
+    ): Promise<number> {
+      const purgedBookmarks = await db<{ id: string }[]>`
+        select id from bookmarks
+        where status = 'trashed' ${trashedBefore === null ? db`` : db`and trashed_at < ${trashedBefore}`}
+        limit ${limit}
+        for update`;
+
+      const purgedIds = purgedBookmarks.map(({ id }) => id);
+
       await db`
         update placements p
         set bookmark_id = null
         from bookmarks b, sources s
         where b.id = p.bookmark_id and s.id = p.source_id
-          and b.status = 'trashed' and s.kind = any(${readOnlyKinds}::text[])`;
+          and b.id = any(${purgedIds}::uuid[]) and s.kind = any(${readOnlyKinds}::text[])`;
 
-      const purgedRows = await db`delete from bookmarks where status = 'trashed'`;
+      await db`delete from bookmarks where id = any(${purgedIds}::uuid[])`;
 
-      return purgedRows.count;
+      return purgedIds.length;
     },
   };
 }
