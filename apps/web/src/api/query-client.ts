@@ -25,9 +25,10 @@ export function createQueryClient({
     queryCache: new QueryCache({ onError: watchForExpiredSession }),
     mutationCache: new MutationCache({ onError: watchForExpiredSession }),
     defaultOptions: {
-      queries: { retry: shouldRetry, retryDelay },
+      // 'always': when offline, fail with a message instead of waiting silently.
+      queries: { retry: shouldRetry, retryDelay, networkMode: 'always' },
       // Mutations aren't retried: the user sees the error and decides.
-      mutations: { retry: false },
+      mutations: { retry: false, networkMode: 'always' },
     },
   });
 }

@@ -1,5 +1,8 @@
-import { createBrowserRouter, Link, Outlet, type RouteObject } from 'react-router';
+import { Link, Outlet, type RouteObject } from 'react-router';
+import { AppShell } from './components/AppShell.tsx';
 import { RouteErrorBoundary } from './components/ErrorBoundary.tsx';
+import { LoginPage } from './features/auth/LoginPage.tsx';
+import { RequireAuth } from './features/auth/RequireAuth.tsx';
 import { HomePage } from './features/home/HomePage.tsx';
 
 function RouteOutlet() {
@@ -20,14 +23,33 @@ function NotFoundPage() {
   );
 }
 
-export const appRoutes: RouteObject[] = [
-  {
-    element: <RouteOutlet />,
-    children: [
-      { index: true, element: <HomePage /> },
-      { path: '*', element: <NotFoundPage /> },
-    ],
-  },
-];
-
-export const createAppRouter = () => createBrowserRouter(appRoutes);
+/** `extraRoutes` join the protected pages; tests use them for probe pages. */
+export function createAppRoutes(extraRoutes: RouteObject[] = []): RouteObject[] {
+  return [
+    {
+      element: <RouteOutlet />,
+      children: [
+        { path: '/login', element: <LoginPage /> },
+        {
+          element: <RequireAuth />,
+          children: [
+            {
+              element: <AppShell />,
+              children: [
+                {
+                  // Its own boundary, so the header stays when a page fails.
+                  element: <RouteOutlet />,
+                  children: [
+                    { index: true, element: <HomePage /> },
+                    ...extraRoutes,
+                    { path: '*', element: <NotFoundPage /> },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+}

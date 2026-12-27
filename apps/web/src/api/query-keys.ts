@@ -3,5 +3,6 @@
  * can invalidate exactly the queries it affects.
  */
 export const queryKeys = {
+  isLoggedIn: ['is-logged-in'] as const,
   serverHealth: ['server-health'] as const,
 };

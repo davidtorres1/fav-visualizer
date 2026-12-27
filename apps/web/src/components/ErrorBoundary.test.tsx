@@ -1,36 +1,21 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { errorResponse, mswServer } from '../../test/msw.ts';
-import { createQueryClient } from '../api/query-client.ts';
-import { appRoutes } from '../router.tsx';
+import { renderApp } from '../../test/render-app.tsx';
 
 beforeEach(() => {
   // React and the boundary both log a caught error.
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+  mswServer.use(http.get('/v1/auth/me', () => new HttpResponse(null, { status: 204 })));
 });
-
-function renderHome() {
-  const memoryRouter = createMemoryRouter(appRoutes);
-
-  const queryClient = createQueryClient({ onUnauthenticated: vi.fn(), retryDelay: () => 0 });
-
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={memoryRouter} />
-    </QueryClientProvider>,
-  );
-
-  return memoryRouter;
-}
 
 test('a failed page shows the request id, and "Try again" loads it', async () => {
   mswServer.use(http.get('/healthz', () => errorResponse('UNAVAILABLE', { message: 'The database is down.' })));
 
-  renderHome();
+  renderApp();
 
   const errorNotice = await screen.findByRole('alert');
 
@@ -48,7 +33,7 @@ test('a failed page shows the request id, and "Try again" loads it', async () =>
 test('leaving a failed page clears its error', async () => {
   mswServer.use(http.get('/healthz', () => errorResponse('UNAVAILABLE')));
 
-  const memoryRouter = renderHome();
+  const { memoryRouter } = renderApp();
 
   await screen.findByRole('alert');
 
