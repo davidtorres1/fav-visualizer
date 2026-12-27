@@ -96,6 +96,10 @@ export function createFakeStorage() {
       writeItems([keys].flat().map((key) => [key, undefined]));
     },
 
+    setAccessLevel: async (): Promise<void> => {
+      await nextMacrotask();
+    },
+
     async clear(): Promise<void> {
       await nextMacrotask();
 

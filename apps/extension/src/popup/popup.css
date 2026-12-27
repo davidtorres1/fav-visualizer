@@ -1,0 +1,133 @@
+/* The web app's colors (apps/web/src/styles/base.css), with system fonts. */
+:root {
+  color-scheme: light dark;
+
+  --surface: light-dark(#fbfcfd, #1b2530);
+  --line: light-dark(#cbd4dc, #33414f);
+  --ink: light-dark(#17242f, #e3eaf0);
+  --ink-soft: light-dark(#52626f, #9dadba);
+  --ribbon: light-dark(#ab2348, #ec7893);
+  --on-ribbon: light-dark(#ffffff, #1b0a10);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  width: 20rem;
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 0.9375rem/1.45 system-ui, sans-serif;
+}
+
+/* The web app's ribbon bookmark, over the top edge. */
+body::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 1.25rem;
+  width: 1.125rem;
+  height: 2.5rem;
+  background: var(--ribbon);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+}
+
+main {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1.25rem;
+}
+
+h1,
+p {
+  margin: 0;
+}
+
+h1 {
+  padding-right: 2rem;
+  font-size: 1.1875rem;
+  line-height: 1.2;
+}
+
+h1:focus {
+  outline: none;
+}
+
+form {
+  display: grid;
+  gap: 0.375rem;
+  width: 100%;
+}
+
+label {
+  font-weight: 600;
+}
+
+input,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ribbon);
+  outline-offset: 2px;
+}
+
+.text-input {
+  width: 100%;
+  margin-bottom: 0.375rem;
+  padding: 0.4375rem 0.625rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: 6px;
+  background: transparent;
+}
+
+.text-input[aria-invalid='true'] {
+  border-color: var(--ribbon);
+}
+
+.code-input {
+  font: 600 1.125rem/1.4 ui-monospace, Menlo, monospace;
+  text-transform: uppercase;
+}
+
+.code-input::placeholder {
+  color: var(--ink-soft);
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.field-error {
+  color: var(--ribbon);
+}
+
+.field-error:empty {
+  display: none;
+}
+
+.button {
+  margin-top: 0.25rem;
+  padding: 0.4375rem 0.875rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--ribbon);
+  color: var(--on-ribbon);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.button-quiet {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 500;
+}

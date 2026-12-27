@@ -15,7 +15,10 @@
     "typebox": "^1.4.10"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/user-event": "^14.6.15",
     "@types/chrome": "^0.3.10",
+    "jsdom": "^31.3.0",
     "msw": "^3.0.13",
     "vitest": "^5.1.2",
     "wxt": "^0.21.5"
