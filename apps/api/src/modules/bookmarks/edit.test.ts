@@ -219,7 +219,7 @@ describe('editing the title', () => {
   test('refuses an empty title, a URL and an unknown bookmark', async () => {
     const bookmarkId = await createBookmark(db);
 
-    for (const payload of [{ title: '' }, { title: ' \u0000 ' }, {}, { title: 'A', url: 'https://b.example/' }]) {
+    for (const payload of [{ title: '' }, { title: ' \u0000 ' }, { title: '\u200b\u3164' }, {}, { title: 'A', url: 'https://b.example/' }]) {
       assert.equal((await callAsWeb('PATCH', `/v1/bookmarks/${bookmarkId}`, payload)).statusCode, 400);
     }
 

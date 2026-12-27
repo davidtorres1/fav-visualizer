@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import { ApiError } from '../../api/api-error.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { useFocusRescue } from '../../lib/use-focus-rescue.ts';
+import { TitleEditor } from './TitleEditor.tsx';
 import { useDeleteBookmarks, useRestoreBookmarks } from './use-trash-actions.ts';
 import { useBookmark } from './useBookmark.ts';
 
@@ -38,6 +39,7 @@ export function BookmarkPanel({ bookmarkId, onClose }: BookmarkPanelProps) {
       <button ref={closeButtonRef} type="button" className="button button-quiet panel-close" onClick={onClose}>
         Close
       </button>
+      {shownBookmark?.status === 'active' && <TitleEditor bookmark={shownBookmark} />}
       {shownBookmark && <BookmarkFacts bookmark={shownBookmark} />}
       {shownBookmark && <TrashButton key={shownBookmark.status} bookmark={shownBookmark} onDeleted={onClose} />}
       {isNotFound && <p>It isn’t here anymore, or the link is incomplete.</p>}

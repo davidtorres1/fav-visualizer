@@ -122,8 +122,13 @@ export type BookmarkListQuery = Static<typeof BookmarkListQuery>;
 export const BookmarkPage = Paginated(BookmarkSummary);
 export type BookmarkPage = Static<typeof BookmarkPage>;
 
+/** Characters that show nothing: spaces, controls, joiners, direction marks and fillers. */
+const INVISIBLE_CHARACTERS =
+  '\\s\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u034F\\u061C\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F' +
+  '\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\u2800\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0';
+
 /** A title someone typed. At least one character has to show. */
-export const TypedTitle = Type.String({ maxLength: 1000, pattern: '[^\\s\\u0000]' });
+export const TypedTitle = Type.String({ maxLength: 1000, pattern: `[^${INVISIBLE_CHARACTERS}]` });
 export type TypedTitle = Static<typeof TypedTitle>;
 
 /** `POST /v1/bookmarks`. */

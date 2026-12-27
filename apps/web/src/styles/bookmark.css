@@ -72,3 +72,31 @@
   justify-items: start;
   gap: 0.5rem;
 }
+
+.title-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.title-form .text-input,
+.title-form .field-error {
+  flex-basis: 100%;
+}
+
+.add-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.add-form label {
+  font-weight: 600;
+}
+
+.add-form [role='alert'] + label {
+  margin-top: 0.5rem;
+}
+
+.add-form .dialog-actions {
+  margin-top: 1rem;
+}

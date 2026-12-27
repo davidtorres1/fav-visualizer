@@ -5,7 +5,8 @@ import { Value } from 'typebox/value';
  * Checks form values with the schema the API uses (TD §6 rule 5). Returns the
  * first problem per field, or null when there are none.
  *
- * `emptyMessages` replaces the schema's wording for a field left empty.
+ * `emptyMessages` replaces the schema's wording for a field left empty,
+ * or with nothing that shows.
  */
 export function findFormErrors<FormSchema extends TSchema>(
   formSchema: FormSchema,
@@ -17,7 +18,8 @@ export function findFormErrors<FormSchema extends TSchema>(
   for (const validationError of Value.Errors(formSchema, formValues)) {
     const fieldName = validationError.instancePath.slice(1);
 
-    const isEmpty = validationError.keyword === 'minLength' || validationError.keyword === 'required';
+    // Patterns ask for something that shows, or for a form: their message is for programmers.
+    const isEmpty = ['minLength', 'required', 'pattern'].includes(validationError.keyword);
 
     const customMessage = (emptyMessages as Record<string, string | undefined>)[fieldName];
 

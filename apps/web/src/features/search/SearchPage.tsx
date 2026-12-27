@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useFocusRescue } from '../../lib/use-focus-rescue.ts';
 import { useWideScreen } from '../../lib/use-wide-screen.ts';
+import { AddBookmarkDialog } from '../bookmark/AddBookmarkDialog.tsx';
 import { BookmarkPanel } from '../bookmark/BookmarkPanel.tsx';
 import { useOpenBookmark } from '../bookmark/use-open-bookmark.ts';
 import { useBookmarks, useFolderTrees } from './api.ts';
@@ -43,6 +44,8 @@ export function SearchPage() {
 
   /** On a narrow screen, where they're above the list instead of beside it. */
   const [areFoldersOpen, setAreFoldersOpen] = useState(false);
+
+  const [isAdding, setIsAdding] = useState(false);
 
   const foldersSummaryRef = useRef<HTMLElement>(null);
 
@@ -169,7 +172,14 @@ export function SearchPage() {
             focusAwaitedResults();
           }}
         />
-        <Filters searchFilters={searchFilters} sourceNames={sourceNames} onChange={filter} />
+        <Filters
+          searchFilters={searchFilters}
+          sourceNames={sourceNames}
+          onChange={filter}
+          onAdd={() => {
+            setIsAdding(true);
+          }}
+        />
         <p role="status" className={isLoading ? 'appears-late' : 'visually-hidden'}>
           {isLoading
             ? 'Loading your bookmarks…'
@@ -224,6 +234,18 @@ export function SearchPage() {
           )}
         </div>
       </div>
+      {isAdding && (
+        <AddBookmarkDialog
+          onClose={() => {
+            setIsAdding(false);
+          }}
+          onOpenExisting={(existingId) => {
+            setIsAdding(false);
+
+            openBookmark(existingId);
+          }}
+        />
+      )}
       {openBookmarkId !== null && (
         <BookmarkPanel key={openBookmarkId} bookmarkId={openBookmarkId} onClose={closeBookmark} />
       )}

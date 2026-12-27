@@ -152,11 +152,25 @@
 
 .filters {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.9375rem;
+}
+
+.filter-choices {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 1rem;
-  font-size: 0.9375rem;
+  min-width: 0;
+}
+
+/* As tall as the filters beside it. */
+.filter-add {
+  flex: none;
+  padding: 0.25rem 0.875rem;
 }
 
 .filter-status,
