@@ -10,8 +10,7 @@ import {
   type UpdateBookmarkRequest,
 } from '@fav/shared';
 import type { Db, DbPool } from '../../db/client.ts';
-import { withTxRetry } from '../../db/errors.ts';
-import { lockBookmarkWrites } from '../../db/locks.ts';
+import { writeBookmarksAlone } from '../../db/locks.ts';
 import { AppError } from '../../lib/app-error.ts';
 import { cleanText } from '../../lib/clean-text.ts';
 import type { Clock } from '../../lib/clock.ts';
@@ -70,19 +69,7 @@ export function createBookmarksService({
   fetchScheduler,
   checkScheduler,
 }: BookmarksServiceDeps) {
-  /** Runs `write` with the writes of browsers waiting. */
-  function writeAlone<WriteResult>(write: (transaction: Db) => Promise<WriteResult>): Promise<WriteResult> {
-    return withTxRetry(async () => {
-      const writeResult = await db.begin(async (transaction) => {
-        await lockBookmarkWrites(transaction);
-
-        // In an object, because `begin` would unwrap an array.
-        return { result: await write(transaction) };
-      });
-
-      return writeResult.result as WriteResult;
-    });
-  }
+  const writeAlone = <WriteResult>(write: (transaction: Db) => Promise<WriteResult>) => writeBookmarksAlone(db, write);
 
   async function announceChanges(transaction: Db, bookmarkIds: string[]) {
     if (bookmarkIds.length > 0) {
@@ -440,7 +427,7 @@ function toSummary(bookmarkRow: BookmarkListRow): BookmarkSummary {
   const { id, url, title, domain, faviconUrl, imageUrl, description, status, lowValueAt, createdAt, sourceIds } =
     bookmarkRow;
 
-  const { flaggedReason, failingSince } = bookmarkRow;
+  const { tags, flaggedReason, failingSince } = bookmarkRow;
 
   return {
     id,
@@ -450,8 +437,7 @@ function toSummary(bookmarkRow: BookmarkListRow): BookmarkSummary {
     ...(faviconUrl === null ? {} : { faviconUrl }),
     ...(imageUrl === null ? {} : { imageUrl }),
     ...(description === null ? {} : { description }),
-    // Filled in from M6 on.
-    tags: [],
+    tags,
     status,
     lowValue: lowValueAt !== null,
     ...(flaggedReason === null

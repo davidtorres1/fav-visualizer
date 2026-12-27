@@ -1,4 +1,5 @@
-import type { Db } from './client.ts';
+import type { Db, DbPool } from './client.ts';
+import { withTxRetry } from './errors.ts';
 
 // Any fixed key works, as long as every writer uses the same one.
 const BOOKMARK_WRITES_KEY = 5_302_917_746;
@@ -11,4 +12,21 @@ const BOOKMARK_WRITES_KEY = 5_302_917_746;
  */
 export async function lockBookmarkWrites(transaction: Db) {
   await transaction`select pg_advisory_xact_lock(${BOOKMARK_WRITES_KEY})`;
+}
+
+/** Runs `write` in a transaction, with the writes of browsers waiting. */
+export function writeBookmarksAlone<WriteResult>(
+  db: DbPool,
+  write: (transaction: Db) => Promise<WriteResult>,
+): Promise<WriteResult> {
+  return withTxRetry(async () => {
+    const writeResult = await db.begin(async (transaction) => {
+      await lockBookmarkWrites(transaction);
+
+      // In an object, because `begin` would unwrap an array.
+      return { result: await write(transaction) };
+    });
+
+    return writeResult.result as WriteResult;
+  });
 }

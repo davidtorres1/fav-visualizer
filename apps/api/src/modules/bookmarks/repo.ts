@@ -1,4 +1,4 @@
-import type { FlaggedReason, SourceKind } from '@fav/shared';
+import type { BookmarkTag, FlaggedReason, SourceKind } from '@fav/shared';
 import type { Db } from '../../db/client.ts';
 import { chunkList } from '../../lib/chunk-list.ts';
 
@@ -17,6 +17,7 @@ export interface BookmarkDetailRow {
   status: 'active' | 'trashed';
   lowValueAt: Date | null;
   createdAt: Date;
+  tags: BookmarkTag[];
   taggingStatus: 'pending' | 'done' | 'failed';
   taggingError: string | null;
   taggedAt: Date | null;
@@ -37,6 +38,15 @@ export interface BookmarkDetailRow {
   consecutiveFailures: number | null;
   nextCheckAt: Date | null;
 }
+
+/** The tags of the bookmark with this id, by name. */
+export const tagsOfBookmark = (db: Db, bookmarkId: ReturnType<Db>) => db`
+  (
+    select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'source', bt.source) order by t.name), '[]')
+    from bookmark_tags bt
+    join tags t on t.id = bt.tag_id
+    where bt.bookmark_id = ${bookmarkId}
+  )`;
 
 export interface BookmarkPlacementRow {
   sourceId: string;
@@ -70,6 +80,7 @@ export function bookmarksRepo(db: Db) {
     async findDetail(bookmarkId: string): Promise<BookmarkDetailRow | null> {
       const [detailRow] = await db<BookmarkDetailRow[]>`
         select b.id, b.url, b.title, b.domain, b.status, b.low_value_at, b.created_at,
+               ${tagsOfBookmark(db, db`b.id`)} as tags,
                b.tagging_status, b.tagging_error, b.tagged_at,
                c.favicon_url, c.image_url, c.description, c.fetched_at, c.excerpt, c.blocked, c.fetch_error,
                case when h.dismissed_at is null then h.flagged_reason end as flagged_reason, h.failing_since,

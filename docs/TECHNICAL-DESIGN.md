@@ -445,7 +445,8 @@ Placement       = { sourceId, sourceName, kind: 'browser', nodeId, folderPath, u
 Device          = { id, name, browser, lastSeenAt?, pendingOps, failedOps, createdAt, revokedAt? }
 Source          = { id, kind, name, deviceId?, accountHandle?, placements: number,
                     lastSyncedAt?, lastFullSyncAt? }
-Tag             = { id, name, count, createdBy, aliases: string[] }
+Tag             = { id, name, count, createdBy, aliases: string[],
+                    blocked: boolean }                     // blocked ones are listed too, so they can be allowed again
 ```
 
 ### Auth (web)
@@ -531,7 +532,7 @@ Search: every word of `q` must match, either by trigram similarity to a word of 
 | `GET /v1/tags` | — | `{ items: Tag[] }` |
 | `PATCH /v1/tags/:id` | `{ name }` | `Tag` · `409 TAG_EXISTS { existingId }` (client offers merge) |
 | `POST /v1/tags/:id/merge` | `{ intoTagId }` | `Tag` (the target) |
-| `DELETE /v1/tags/:id?block=true\|false` | — | `204` |
+| `DELETE /v1/tags/:id?block=true\|false` | — | `204`. Without `block`, a blocked tag is allowed again |
 
 ### Graph and tagging status (web)
 | Method & path | Response |

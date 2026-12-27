@@ -33,6 +33,8 @@ import { syncRoutes } from './modules/sync/routes.ts';
 import { createOpsService } from './modules/sync/ops-service.ts';
 import { createSyncService } from './modules/sync/service.ts';
 import { createSnapshotService } from './modules/sync/snapshot.ts';
+import { tagsRoutes } from './modules/tags/routes.ts';
+import { createTagsService } from './modules/tags/service.ts';
 import { authPlugin } from './plugins/auth.ts';
 import { dbPlugin } from './plugins/db.ts';
 import { errorHandlerPlugin, handleRouterError } from './plugins/error-handler.ts';
@@ -107,11 +109,18 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   const opsService = createOpsService(serviceDeps);
 
+  const tagsService = createTagsService(serviceDeps);
+
   const fetchScheduler = createFetchScheduler(appDeps);
 
   const checkScheduler = createCheckScheduler(appDeps);
 
-  const bookmarksService = createBookmarksService({ ...serviceDeps, opsService, fetchScheduler, checkScheduler });
+  const bookmarksService = createBookmarksService({
+    ...serviceDeps,
+    opsService,
+    fetchScheduler,
+    checkScheduler,
+  });
 
   const syncService = createSyncService({ ...serviceDeps, bookmarksService, opsService });
 
@@ -136,6 +145,8 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
   await app.register(devicesRoutes, { devicesService });
 
   await app.register(bookmarksRoutes, { bookmarksService });
+
+  await app.register(tagsRoutes, { tagsService, bookmarksService });
 
   await app.register(linkcheckRoutes, { checkScheduler });
 

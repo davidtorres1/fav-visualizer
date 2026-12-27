@@ -104,3 +104,29 @@ export async function createPlacement(
 
   return placementId;
 }
+
+/** A tag of the vocabulary. Returns its id. */
+export async function createTag(
+  db: Db,
+  name: string,
+  { createdBy = 'llm', aliases = [], blockedAt = null }: {
+    createdBy?: 'llm' | 'user';
+    aliases?: string[];
+    blockedAt?: Date | null;
+  } = {},
+): Promise<string> {
+  const tagId = newId();
+
+  await db`
+    insert into tags (id, name, created_by, blocked_at) values (${tagId}, ${name}, ${createdBy}, ${blockedAt})`;
+
+  for (const alias of aliases) {
+    await db`insert into tag_aliases (alias, tag_id) values (${alias}, ${tagId})`;
+  }
+
+  return tagId;
+}
+
+export async function tagBookmark(db: Db, bookmarkId: string, tagId: string, source: 'llm' | 'user' = 'llm') {
+  await db`insert into bookmark_tags (bookmark_id, tag_id, source) values (${bookmarkId}, ${tagId}, ${source})`;
+}

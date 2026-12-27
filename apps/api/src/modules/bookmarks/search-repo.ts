@@ -1,6 +1,7 @@
-import type { FlaggedReason } from '@fav/shared';
+import type { BookmarkTag, FlaggedReason } from '@fav/shared';
 import type { Db } from '../../db/client.ts';
 import type { BookmarkCursor, BookmarkSort } from './cursor.ts';
+import { tagsOfBookmark } from './repo.ts';
 
 export interface BookmarkFilters {
   /** The words to look for. All of them must match. */
@@ -10,6 +11,7 @@ export interface BookmarkFilters {
   sourceId?: string | undefined;
   /** Folder names from the root down. Includes subfolders. */
   folderPath?: string[] | undefined;
+  /** Any of them is enough. */
   tagIds?: string[] | undefined;
   flag?: 'dead' | 'low_value' | 'untagged' | undefined;
 }
@@ -35,6 +37,7 @@ export interface BookmarkListRow {
   /** Null unless its link is flagged, and the user didn't dismiss that. */
   flaggedReason: FlaggedReason | null;
   failingSince: Date | null;
+  tags: BookmarkTag[];
   sourceIds: string[];
 }
 
@@ -50,6 +53,7 @@ export function bookmarkSearchRepo(db: Db) {
   const detailsOfPage = db`
     c.favicon_url, c.image_url, c.description,
     case when h.dismissed_at is null then h.flagged_reason end as flagged_reason, h.failing_since,
+    ${tagsOfBookmark(db, db`page.id`)} as tags,
     array(select distinct p.source_id from placements p where p.bookmark_id = page.id order by 1) as source_ids`;
 
   const joinsOfPage = db`
@@ -157,7 +161,7 @@ export function bookmarkSearchRepo(db: Db) {
           : db``
       }
       ${
-        // Nothing has tags before M7, so this matches nothing, and `untagged` everything.
+        // Not filtered by tag yet.
         tagIds !== undefined ? db`and false` : db``
       }`;
   }
