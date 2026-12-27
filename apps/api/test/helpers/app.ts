@@ -4,7 +4,7 @@ import { buildApp, type App, type AppDeps, type BuildAppOptions } from '../../sr
 import { loadConfig } from '../../src/config.ts';
 import type { DbPool } from '../../src/db/client.ts';
 import { createFakeClock, type FakeClock } from '../../src/lib/clock.ts';
-import { createMemoryLogger, type LoggedLine } from './fakes.ts';
+import { createFakeJobQueue, createMemoryLogger, type EnqueuedJob, type LoggedLine } from './fakes.ts';
 import { cloneTemplate } from './test-db.ts';
 
 export const TEST_PASSWORD = 'correct horse battery staple';
@@ -15,8 +15,11 @@ const testPasswordHash = await hashPassword(TEST_PASSWORD, { memoryCost: 1024, t
 export interface TestApp {
   app: App;
   db: DbPool;
+  databaseUrl: string;
   clock: FakeClock;
   loggedLines: LoggedLine[];
+  /** What the app would have the worker do. */
+  enqueuedJobs: EnqueuedJob[];
 }
 
 type AppOverrides = Partial<Omit<AppDeps, 'clock' | 'db' | 'logger'>> & { clock?: FakeClock };
@@ -35,7 +38,10 @@ export async function buildTestApp(
 
   const clock = appOverrides.clock ?? createFakeClock();
 
+  const { jobQueue, enqueuedJobs } = createFakeJobQueue();
+
   const appDeps: AppDeps = {
+    jobQueue,
     config: loadConfig({ DATABASE_URL: testDb.url, APP_PASSWORD_HASH: testPasswordHash, NODE_ENV: 'test' }),
     ...appOverrides,
     logger,
@@ -55,5 +61,5 @@ export async function buildTestApp(
     await testDb.close();
   });
 
-  return { app, db: testDb.db, clock, loggedLines };
+  return { app, db: testDb.db, databaseUrl: testDb.url, clock, loggedLines, enqueuedJobs };
 }

@@ -1,6 +1,7 @@
 import { buildApp } from './app.ts';
 import { ConfigError, loadConfig } from './config.ts';
 import { createDb } from './db/client.ts';
+import { createJobQueue } from './jobs/job-queue.ts';
 import { systemClock } from './lib/clock.ts';
 import { createLogger } from './lib/logger.ts';
 import { closeOnSignal } from './lib/shutdown.ts';
@@ -18,6 +19,7 @@ async function startServer() {
     db: createDb(serverConfig, 'fav-api'),
     clock: systemClock,
     logger: serverLogger,
+    jobQueue: createJobQueue('fav-api', { config: serverConfig, logger: serverLogger }),
   });
 
   closeOnSignal(serverLogger, SHUTDOWN_DEADLINE_MS, () => app.close());

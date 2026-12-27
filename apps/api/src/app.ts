@@ -11,11 +11,13 @@ import {
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Config } from './config.ts';
 import type { DbPool } from './db/client.ts';
+import type { JobQueue } from './jobs/job-queue.ts';
 import type { Clock } from './lib/clock.ts';
 import { authRoutes } from './modules/auth/routes.ts';
 import { createAuthService } from './modules/auth/service.ts';
 import { bookmarksRoutes } from './modules/bookmarks/routes.ts';
 import { createBookmarksService } from './modules/bookmarks/service.ts';
+import { createFetchScheduler } from './modules/content/fetch-scheduler.ts';
 import { devicesRoutes } from './modules/devices/routes.ts';
 import { createDevicesService } from './modules/devices/service.ts';
 import { healthRoutes } from './modules/health/routes.ts';
@@ -27,7 +29,6 @@ import { syncRoutes } from './modules/sync/routes.ts';
 import { createOpsService } from './modules/sync/ops-service.ts';
 import { createSyncService } from './modules/sync/service.ts';
 import { createSnapshotService } from './modules/sync/snapshot.ts';
-import { createJobQueue } from './jobs/job-queue.ts';
 import { authPlugin } from './plugins/auth.ts';
 import { dbPlugin } from './plugins/db.ts';
 import { errorHandlerPlugin, handleRouterError } from './plugins/error-handler.ts';
@@ -42,6 +43,8 @@ export interface AppDeps {
   db: DbPool;
   clock: Clock;
   logger: FastifyBaseLogger;
+  /** Started and stopped with the app. */
+  jobQueue: Pick<JobQueue, 'start' | 'stop' | 'enqueue'>;
 }
 
 export type App = FastifyInstance<
@@ -92,8 +95,6 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   await app.register(rateLimitPlugin);
 
-  const jobQueue = createJobQueue('fav-api', appDeps);
-
   const serviceDeps = { ...appDeps, notifier: createNotifier() };
 
   const authService = createAuthService(serviceDeps);
@@ -102,7 +103,9 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   const opsService = createOpsService(serviceDeps);
 
-  const bookmarksService = createBookmarksService({ ...serviceDeps, opsService });
+  const fetchScheduler = createFetchScheduler(appDeps);
+
+  const bookmarksService = createBookmarksService({ ...serviceDeps, opsService, fetchScheduler });
 
   const syncService = createSyncService({ ...serviceDeps, bookmarksService, opsService });
 
@@ -114,7 +117,7 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   await app.register(realtimePlugin, { hub });
 
-  await app.register(jobsPlugin, { jobQueue });
+  await app.register(jobsPlugin, { jobQueue: appDeps.jobQueue });
 
   await app.register(authPlugin, { authService, devicesService });
 

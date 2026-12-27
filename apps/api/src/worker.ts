@@ -2,8 +2,12 @@ import { ConfigError, loadConfig } from './config.ts';
 import { createDb } from './db/client.ts';
 import { createJobQueue } from './jobs/job-queue.ts';
 import { createJobHandlers } from './jobs/registry.ts';
+import { systemClock } from './lib/clock.ts';
 import { createLogger } from './lib/logger.ts';
+import { createSafeFetcher } from './lib/safe-fetch.ts';
 import { closeOnSignal } from './lib/shutdown.ts';
+import { createContentService } from './modules/content/service.ts';
+import { createNotifier } from './modules/realtime/notifier.ts';
 
 /** Longer than the job queue waits for running jobs. */
 const SHUTDOWN_DEADLINE_MS = 25_000;
@@ -26,7 +30,14 @@ async function startWorker() {
     await db.end({ timeout: 5 });
   });
 
-  await jobQueue.work(createJobHandlers());
+  const contentService = createContentService({
+    db,
+    clock: systemClock,
+    notifier: createNotifier(),
+    httpFetcher: createSafeFetcher(),
+  });
+
+  await jobQueue.work(createJobHandlers({ contentService }));
 
   workerLogger.info('doing jobs');
 }

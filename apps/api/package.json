@@ -12,6 +12,7 @@
     "test:file": "node --test --test-global-setup=test/helpers/global-setup.ts",
     "lint": "eslint .",
     "db:migrate": "node --env-file-if-exists=../../.env src/db/migrate.ts",
+    "content:backfill": "node --env-file-if-exists=../../.env scripts/content-backfill.ts",
     "password:hash": "node scripts/password-hash.ts",
     "db:new": "node scripts/db-new.ts"
   },

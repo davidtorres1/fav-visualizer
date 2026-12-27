@@ -141,12 +141,12 @@ export function createJobQueue<Payloads = JobPayloads>(
           continue;
         }
 
-        await boss.work<Payloads[typeof queueName]>(
+        await boss.work(
           queueName,
-          { localConcurrency: concurrency, pollingIntervalSeconds, burstWhenBatchFull: true },
-          async ([job]: { id: string; data: Payloads[typeof queueName] }[]) => {
+          { includeMetadata: true, localConcurrency: concurrency, pollingIntervalSeconds, burstWhenBatchFull: true },
+          async ([job]: JobWithMetadata<Payloads[typeof queueName]>[]) => {
             try {
-              await handleJob(job!.data);
+              await handleJob(job!.data, { isLast: job!.retryCount >= job!.retryLimit });
             } catch (jobError) {
               const isPermanent = jobError instanceof PermanentJobError;
 
