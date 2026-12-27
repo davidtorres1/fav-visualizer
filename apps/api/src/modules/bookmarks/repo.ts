@@ -1,6 +1,7 @@
 import type { BookmarkTag, FlaggedReason, SourceKind } from '@fav/shared';
 import type { Db } from '../../db/client.ts';
 import { chunkList } from '../../lib/chunk-list.ts';
+import type { StoredPlacement } from '../sources/source-definition.ts';
 
 export type TrashReason = 'user' | 'cleanup' | 'source_removed';
 
@@ -48,13 +49,8 @@ export const tagsOfBookmark = (db: Db, bookmarkId: ReturnType<Db>) => db`
     where bt.bookmark_id = ${bookmarkId}
   )`;
 
-export interface BookmarkPlacementRow {
-  sourceId: string;
-  sourceName: string;
-  externalId: string;
-  folderPath: string[];
-  url: string;
-  title: string;
+export interface BookmarkPlacementRow extends StoredPlacement {
+  kind: SourceKind;
 }
 
 export interface NewBookmark {
@@ -93,12 +89,12 @@ export function bookmarksRepo(db: Db) {
       return detailRow ?? null;
     },
 
-    async listBrowserPlacements(bookmarkId: string): Promise<BookmarkPlacementRow[]> {
+    async listPlacements(bookmarkId: string): Promise<BookmarkPlacementRow[]> {
       return db<BookmarkPlacementRow[]>`
-        select p.source_id, s.name as source_name, p.external_id, p.folder_path, p.url, p.title
+        select p.source_id, s.name as source_name, s.kind, p.external_id, p.folder_path, p.url, p.title, p.metadata
         from placements p
         join sources s on s.id = p.source_id
-        where p.bookmark_id = ${bookmarkId} and s.kind = 'browser'
+        where p.bookmark_id = ${bookmarkId}
         order by s.name, s.id, p.folder_path, p.external_id`;
     },
 

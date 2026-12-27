@@ -1,6 +1,6 @@
 import type { SourceKind } from '@fav/shared';
 import { browserSource } from './browser.ts';
-import type { SourceDefinition, SourceDefinitions, SourceWriteAction } from './source-definition.ts';
+import type { SourceDefinitions, SourceUrlRules, SourceWriteAction } from './source-definition.ts';
 import { xSource } from './x.ts';
 
 /** The core modules ask this registry instead of checking kinds (TD §3.2). */
@@ -24,7 +24,7 @@ export function readOnlyKinds(): SourceKind[] {
 /** The kind that the URL belongs to, wherever it was saved, or null for an ordinary URL. */
 export function ownerOfUrl(
   normalizedKey: string,
-  definitions: Iterable<SourceDefinition<SourceKind>> = Object.values(sourceDefinitions),
+  definitions: Iterable<SourceUrlRules> = Object.values(sourceDefinitions),
 ): SourceKind | null {
   for (const sourceDefinition of definitions) {
     if (sourceDefinition.ownsUrl?.(normalizedKey)) {

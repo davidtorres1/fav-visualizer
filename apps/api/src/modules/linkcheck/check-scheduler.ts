@@ -1,9 +1,8 @@
-import type { SourceKind } from '@fav/shared';
 import type { Db, DbPool } from '../../db/client.ts';
 import type { JobQueue } from '../../jobs/job-queue.ts';
 import type { Clock } from '../../lib/clock.ts';
 import { ownerOfUrl, sourceDefinitions } from '../sources/registry.ts';
-import type { SourceDefinition } from '../sources/source-definition.ts';
+import type { SourceUrlRules } from '../sources/source-definition.ts';
 import { linkcheckRepo, type LinkToCheck } from './repo.ts';
 
 const PAUSE_PER_HOST_MS = 2_000;
@@ -22,7 +21,7 @@ export interface CheckSchedulerDeps {
   clock: Clock;
   jobQueue: Pick<JobQueue, 'enqueue'>;
   /** Tests bring their own. */
-  definitions?: SourceDefinition<SourceKind>[];
+  definitions?: SourceUrlRules[];
 }
 
 export type CheckScheduler = ReturnType<typeof createCheckScheduler>;
@@ -70,9 +69,11 @@ export function createCheckScheduler({
   }
 
   return {
-    /** Plans the first check of new bookmarks. */
-    async planFirstChecks(transaction: Db, bookmarkIds: string[]) {
-      await linkcheckRepo(transaction).insertNew(bookmarkIds, clock.now());
+    /** Plans the first check of new bookmarks, of those that can be checked. */
+    async planFirstChecks(transaction: Db, newLinks: LinkToCheck[]) {
+      const checkableIds = newLinks.filter(isCheckable).map(({ id }) => id);
+
+      await linkcheckRepo(transaction).insertNew(checkableIds, clock.now());
     },
 
     async enqueueDue(): Promise<number> {

@@ -24,6 +24,14 @@ export interface FetchedContent {
   blocked: boolean;
 }
 
+export interface ContentFromSource {
+  savedAt: Date;
+  siteName: string;
+  imageUrl: string | null;
+  excerpt: string | null;
+  contentHash: Buffer | null;
+}
+
 export function contentRepo(db: Db) {
   return {
     async findTarget(bookmarkId: string): Promise<ContentTarget | null> {
@@ -88,6 +96,30 @@ export function contentRepo(db: Db) {
           and (${isPage} or page_content.fetch_error is not null or page_content.blocked)`;
 
       return savedRows.count > 0;
+    },
+
+    /** Replaces what was fetched. The caller holds `lockBookmarkWrites`. */
+    async saveFromSource(
+      bookmarkId: string,
+      { savedAt, siteName, imageUrl, excerpt, contentHash }: ContentFromSource,
+    ) {
+      await db`
+        insert into page_content (bookmark_id, origin, fetched_at, site_name, image_url, excerpt, content_hash)
+        values (${bookmarkId}, 'source', ${savedAt}, ${siteName}, ${imageUrl}, ${excerpt}, ${contentHash})
+        on conflict (bookmark_id) do update set
+          origin = excluded.origin,
+          fetched_at = excluded.fetched_at,
+          http_status = null,
+          final_url = null,
+          title = null,
+          description = null,
+          site_name = excluded.site_name,
+          favicon_url = null,
+          image_url = excluded.image_url,
+          excerpt = excluded.excerpt,
+          content_hash = excluded.content_hash,
+          fetch_error = null,
+          blocked = false`;
     },
 
     async listWithoutContent(): Promise<{ id: string; url: string }[]> {

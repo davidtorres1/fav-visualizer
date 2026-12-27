@@ -10,7 +10,7 @@ import { newId } from '../../lib/ids.ts';
 import { SESSION_COOKIE } from '../../plugins/auth.ts';
 import { createNotifier } from '../realtime/notifier.ts';
 import { browserSource } from '../sources/browser.ts';
-import type { SourceDefinition } from '../sources/source-definition.ts';
+import type { SourceUrlRules } from '../sources/source-definition.ts';
 import { createCheckScheduler } from './check-scheduler.ts';
 import { checkLinkJob, scanDueLinksJob } from './jobs.ts';
 import { createLinkcheckService } from './service.ts';
@@ -63,7 +63,7 @@ async function runCheck(bookmarkId: string, ...fetchResults: FetchResult[]) {
 }
 
 /** The ids of the jobs that a scan adds. */
-async function runScan(definitions?: SourceDefinition<SourceKind>[]) {
+async function runScan(definitions?: SourceUrlRules[]) {
   const { jobQueue, enqueuedJobs: scannedJobs } = createFakeJobQueue();
 
   await scanDueLinksJob(createCheckScheduler({ db, clock, jobQueue, ...(definitions && { definitions }) }))();

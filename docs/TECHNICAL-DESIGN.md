@@ -185,8 +185,12 @@ A **source** is where bookmarks come from. Two kinds exist today:
     ownsUrl?(normalizedKey: string): boolean;
     /** False when plain HTTP can't see the source's pages (X needs a login). */
     linkCheck: boolean;
-    /** Read-only sources: one item of a sync batch → a placement, plus content if the item has it. */
-    toPlacement?(item: SourceItem<K>): PlacementInput;
+    /** A stored copy as `BookmarkDetail` shows it. */
+    showPlacement(row: StoredPlacement): Extract<Placement, { kind: K }>;
+    /** Only kinds that sync in batches have these two, and must have them. */
+    nameSource(accountHandle: string): string;
+    /** One item of a sync batch → a placement, plus its content. */
+    toPlacement(item: SourceItem<K>): PlacementInput;
   }
 
   // modules/sources/registry.ts
@@ -196,7 +200,7 @@ A **source** is where bookmarks come from. Two kinds exist today:
 - **Read-only sources share one ingest.** The extension sends batches to `POST /v1/sources/sync`, whose body is a union of per-kind batch schemas discriminated by `kind` (§5). Each batch runs in one transaction:
   - upsert the source by account;
   - upsert each item's placement by `(source_id, external_id)` and stamp it with the batch's `runId`;
-  - a new placement upserts its bookmark by normalized URL, and restores it if it's in the trash (rule 2). Content from the item goes into `page_content` with `origin = 'source'`, which `content.fetch` never overwrites, and a tagging drain is enqueued;
+  - a new placement upserts its bookmark by normalized URL, and restores it if it's in the trash (rule 2). Content from the item goes into `page_content` with `origin = 'source'`, which `content.fetch` never overwrites, and a tagging drain is enqueued. No fetch or link check is planned for it;
   - the last batch of a **complete** run (`final` and `reachedEnd`) deletes the source's placements that weren't seen in the run. Bookmarks left without a placement go to the trash (`source_removed`, rule 3). An incomplete run never removes anything.
 
   Resending a batch gives the same result.

@@ -19,7 +19,7 @@ import { newId } from '../../lib/ids.ts';
 import type { FetchScheduler } from '../content/fetch-scheduler.ts';
 import type { CheckScheduler } from '../linkcheck/check-scheduler.ts';
 import type { Notifier } from '../realtime/notifier.ts';
-import { readOnlyKinds } from '../sources/registry.ts';
+import { readOnlyKinds, sourceDefinitions } from '../sources/registry.ts';
 import type { OpsService } from '../sync/ops-service.ts';
 import type { TagsService } from '../tags/service.ts';
 import { decodeBookmarkCursor, type BookmarkSort } from './cursor.ts';
@@ -106,8 +106,15 @@ export function createBookmarksService({
     });
   }
 
-  /** Adds bookmarks for URLs seen for the first time. Returns their ids by normalized URL. */
-  async function createFromSource(transaction: Db, incomingBookmarks: IncomingBookmark[]): Promise<Map<string, string>> {
+  /**
+   * Adds bookmarks for URLs seen for the first time. Returns their ids by normalized
+   * URL. With `hasContent`, the source says what the pages do, and nothing is fetched.
+   */
+  async function createFromSource(
+    transaction: Db,
+    incomingBookmarks: IncomingBookmark[],
+    { hasContent = false }: { hasContent?: boolean } = {},
+  ): Promise<Map<string, string>> {
     const currentTime = clock.now();
 
     const newBookmarks = incomingBookmarks.map(({ normalizedUrl, url, title, addedAt }) => ({
@@ -124,12 +131,11 @@ export function createBookmarksService({
 
     await bookmarksRepo(transaction).insertMany(newBookmarks);
 
-    await fetchScheduler.scheduleFetches(transaction, newBookmarks);
+    if (!hasContent) {
+      await fetchScheduler.scheduleFetches(transaction, newBookmarks);
+    }
 
-    await checkScheduler.planFirstChecks(
-      transaction,
-      newBookmarks.map(({ id }) => id),
-    );
+    await checkScheduler.planFirstChecks(transaction, newBookmarks);
 
     return new Map(newBookmarks.map((newBookmark) => [newBookmark.normalizedUrl, newBookmark.id]));
   }
@@ -139,7 +145,7 @@ export function createBookmarksService({
 
     const [detailRow, placementRows] = await Promise.all([
       repo.findDetail(bookmarkId),
-      repo.listBrowserPlacements(bookmarkId),
+      repo.listPlacements(bookmarkId),
     ]);
 
     if (!detailRow) {
@@ -152,11 +158,7 @@ export function createBookmarksService({
 
     return {
       ...toSummary({ ...detailRow, sourceIds: [...new Set(placementRows.map(({ sourceId }) => sourceId))] }),
-      placements: placementRows.map(({ externalId, ...placementRow }) => ({
-        ...placementRow,
-        kind: 'browser',
-        nodeId: externalId,
-      })),
+      placements: placementRows.map((placementRow) => sourceDefinitions[placementRow.kind].showPlacement(placementRow)),
       ...(fetchedAt === null
         ? {}
         : {

@@ -7,4 +7,13 @@ export const browserSource: SourceDefinition<'browser'> = {
   writes: { create: true, remove: true, updateTitle: true },
   metadata: Type.Object({}, { additionalProperties: false }),
   linkCheck: true,
+  showPlacement: ({ sourceId, sourceName, externalId, folderPath, url, title }) => ({
+    kind: 'browser',
+    sourceId,
+    sourceName,
+    nodeId: externalId,
+    folderPath,
+    url,
+    title,
+  }),
 };
