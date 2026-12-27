@@ -1,4 +1,4 @@
-import type { SourceKind } from '@fav/shared';
+import type { FlaggedReason, SourceKind } from '@fav/shared';
 import type { Db } from '../../db/client.ts';
 import { chunkList } from '../../lib/chunk-list.ts';
 
@@ -28,6 +28,14 @@ export interface BookmarkDetailRow {
   excerpt: string | null;
   blocked: boolean | null;
   fetchError: string | null;
+  /** Null unless its link is flagged, and the user didn't dismiss that. */
+  flaggedReason: FlaggedReason | null;
+  failingSince: Date | null;
+  /** Null until the first check. */
+  lastCheckedAt: Date | null;
+  lastOutcome: string | null;
+  consecutiveFailures: number | null;
+  nextCheckAt: Date | null;
 }
 
 export interface BookmarkPlacementRow {
@@ -63,9 +71,12 @@ export function bookmarksRepo(db: Db) {
       const [detailRow] = await db<BookmarkDetailRow[]>`
         select b.id, b.url, b.title, b.domain, b.status, b.low_value_at, b.created_at,
                b.tagging_status, b.tagging_error, b.tagged_at,
-               c.favicon_url, c.image_url, c.description, c.fetched_at, c.excerpt, c.blocked, c.fetch_error
+               c.favicon_url, c.image_url, c.description, c.fetched_at, c.excerpt, c.blocked, c.fetch_error,
+               case when h.dismissed_at is null then h.flagged_reason end as flagged_reason, h.failing_since,
+               h.last_checked_at, h.last_outcome, h.consecutive_failures, h.next_check_at
         from bookmarks b
         left join page_content c on c.bookmark_id = b.id
+        left join link_health h on h.bookmark_id = b.id
         where b.id = ${bookmarkId}`;
 
       return detailRow ?? null;

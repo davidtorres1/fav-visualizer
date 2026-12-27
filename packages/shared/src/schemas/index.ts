@@ -11,3 +11,4 @@ export * from './sources/kinds.ts';
 export * from './api/bookmarks.ts';
 export * from './api/folders.ts';
 export * from './api/linkcheck.ts';
+export * from './api/cleanup.ts';

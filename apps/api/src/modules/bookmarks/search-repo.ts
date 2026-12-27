@@ -1,3 +1,4 @@
+import type { FlaggedReason } from '@fav/shared';
 import type { Db } from '../../db/client.ts';
 import type { BookmarkCursor, BookmarkSort } from './cursor.ts';
 
@@ -31,6 +32,9 @@ export interface BookmarkListRow {
   faviconUrl: string | null;
   imageUrl: string | null;
   description: string | null;
+  /** Null unless its link is flagged, and the user didn't dismiss that. */
+  flaggedReason: FlaggedReason | null;
+  failingSince: Date | null;
   sourceIds: string[];
 }
 
@@ -42,7 +46,26 @@ export interface FoundBookmarks {
 
 /** The query behind the bookmark list (TD §5 "Search"). */
 export function bookmarkSearchRepo(db: Db) {
+  /** What a list shows besides the columns of the bookmark, which are in `page`. */
+  const detailsOfPage = db`
+    c.favicon_url, c.image_url, c.description,
+    case when h.dismissed_at is null then h.flagged_reason end as flagged_reason, h.failing_since,
+    array(select distinct p.source_id from placements p where p.bookmark_id = page.id order by 1) as source_ids`;
+
+  const joinsOfPage = db`
+    left join page_content c on c.bookmark_id = page.id
+    left join link_health h on h.bookmark_id = page.id`;
+
   return {
+    async listByIds(bookmarkIds: string[]): Promise<BookmarkListRow[]> {
+      return db<BookmarkListRow[]>`
+        select page.id, page.url, page.title, page.domain, page.status, page.low_value_at, page.created_at,
+               ${detailsOfPage}
+        from bookmarks page
+        ${joinsOfPage}
+        where page.id = any(${bookmarkIds}::uuid[])`;
+    },
+
     async search(filters: BookmarkFilters, { sort, after, limit }: PageRequest): Promise<FoundBookmarks> {
       // Dates as text: a `Date` would drop the microseconds, and with them rows between pages.
       const sortKeys = {
@@ -73,10 +96,9 @@ export function bookmarkSearchRepo(db: Db) {
           limit ${limit + 1}
         )
         select page.id, page.url, page.title, page.domain, page.status, page.low_value_at, page.created_at, page.sort_key,
-               c.favicon_url, c.image_url, c.description,
-               array(select distinct p.source_id from placements p where p.bookmark_id = page.id order by 1) as source_ids
+               ${detailsOfPage}
         from page
-        left join page_content c on c.bookmark_id = page.id
+        ${joinsOfPage}
         order by ${orders[sort]}`;
 
       const bookmarkRows = foundRows.slice(0, limit);
@@ -125,9 +147,18 @@ export function bookmarkSearchRepo(db: Db) {
       }
       ${flag === 'low_value' ? db`and b.low_value_at is not null` : db``}
       ${
-        // Nothing has tags or link checks before M6 and M7, so these match nothing,
-        // and `untagged` matches everything.
-        tagIds !== undefined || flag === 'dead' ? db`and false` : db``
+        flag === 'dead'
+          ? db`
+            and exists (
+              select 1
+              from link_health h
+              where h.bookmark_id = b.id and h.flagged_reason = 'dead' and h.dismissed_at is null
+            )`
+          : db``
+      }
+      ${
+        // Nothing has tags before M7, so this matches nothing, and `untagged` everything.
+        tagIds !== undefined ? db`and false` : db``
       }`;
   }
 

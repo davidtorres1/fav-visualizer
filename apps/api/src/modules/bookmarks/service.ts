@@ -15,13 +15,14 @@ import { lockBookmarkWrites } from '../../db/locks.ts';
 import { AppError } from '../../lib/app-error.ts';
 import { cleanText } from '../../lib/clean-text.ts';
 import type { Clock } from '../../lib/clock.ts';
+import { encodeCursor } from '../../lib/cursor.ts';
 import { newId } from '../../lib/ids.ts';
 import type { FetchScheduler } from '../content/fetch-scheduler.ts';
 import type { CheckScheduler } from '../linkcheck/check-scheduler.ts';
 import type { Notifier } from '../realtime/notifier.ts';
 import { readOnlyKinds } from '../sources/registry.ts';
 import type { OpsService } from '../sync/ops-service.ts';
-import { decodeCursor, encodeCursor, type BookmarkSort } from './cursor.ts';
+import { decodeBookmarkCursor, type BookmarkSort } from './cursor.ts';
 import { readFolderTrees } from './folders.ts';
 import { bookmarksRepo, type BookmarkStateRow, type TrashReason } from './repo.ts';
 import { bookmarkSearchRepo, type BookmarkListRow } from './search-repo.ts';
@@ -88,17 +89,18 @@ export function createBookmarksService({
   }
 
   /** Moves bookmarks to the trash and removes them from every browser. Returns how many weren't there yet. */
-  async function trashInApp(bookmarkIds: string[], trashReason: TrashReason): Promise<number> {
-    return writeAlone(async (transaction) => {
-      const trashedIds = await bookmarksRepo(transaction).trash(bookmarkIds, trashReason, clock.now());
+  async function trashInApp(transaction: Db, bookmarkIds: string[], trashReason: TrashReason): Promise<number> {
+    const trashedIds = await bookmarksRepo(transaction).trash(bookmarkIds, trashReason, clock.now());
 
-      await opsService.enqueueRemoveOps(transaction, trashedIds);
+    await opsService.enqueueRemoveOps(transaction, trashedIds);
 
-      await announceChanges(transaction, trashedIds);
+    await announceChanges(transaction, trashedIds);
 
-      return trashedIds.length;
-    });
+    return trashedIds.length;
   }
+
+  const trashForUser = (bookmarkIds: string[]) =>
+    writeAlone((transaction) => trashInApp(transaction, bookmarkIds, 'user'));
 
   /** Adds bookmarks for URLs seen for the first time. Returns their ids by normalized URL. */
   async function createFromSource(transaction: Db, incomingBookmarks: IncomingBookmark[]): Promise<Map<string, string>> {
@@ -140,6 +142,8 @@ export function createBookmarksService({
       throw bookmarkNotFound();
     }
 
+    const { lastOutcome, lastCheckedAt, consecutiveFailures, nextCheckAt } = detailRow;
+
     const { taggingStatus, taggingError, taggedAt, fetchedAt, excerpt, blocked, fetchError } = detailRow;
 
     return {
@@ -159,6 +163,16 @@ export function createBookmarksService({
               ...(fetchError === null ? {} : { fetchError }),
             },
           }),
+      ...(lastCheckedAt === null
+        ? {}
+        : {
+            linkHealth: {
+              lastOutcome: lastOutcome!,
+              lastCheckedAt: lastCheckedAt.toISOString(),
+              consecutiveFailures: consecutiveFailures!,
+              nextCheckAt: nextCheckAt!.toISOString(),
+            },
+          }),
       tagging: {
         status: taggingStatus,
         ...(taggingError === null ? {} : { error: taggingError }),
@@ -171,6 +185,8 @@ export function createBookmarksService({
     getDetail,
 
     createFromSource,
+
+    writeAlone,
 
     /** Adds a bookmark, and puts it in the fav-visualizer folder of every browser. */
     async createOne({ url: typedUrl, title: typedTitle }: CreateBookmarkRequest): Promise<BookmarkDetail> {
@@ -246,13 +262,13 @@ export function createBookmarksService({
 
     /** Deleting one that is in the trash already changes nothing. */
     async deleteOne(bookmarkId: string): Promise<void> {
-      if ((await trashInApp([bookmarkId], 'user')) === 0 && !(await bookmarksRepo(db).findDetail(bookmarkId))) {
+      if ((await trashForUser([bookmarkId])) === 0 && !(await bookmarksRepo(db).findDetail(bookmarkId))) {
         throw bookmarkNotFound();
       }
     },
 
     async deleteMany(bookmarkIds: string[]): Promise<number> {
-      return trashInApp(bookmarkIds, 'user');
+      return trashForUser(bookmarkIds);
     },
 
     /** Takes a bookmark out of the trash and puts it back in the browsers. Does nothing to an active one. */
@@ -307,12 +323,31 @@ export function createBookmarksService({
         },
         {
           sort,
-          after: listQuery.cursor === undefined ? null : decodeCursor(listQuery.cursor, sort),
+          after: listQuery.cursor === undefined ? null : decodeBookmarkCursor(listQuery.cursor, sort),
           limit: listQuery.limit ?? DEFAULT_PAGE_SIZE,
         },
       );
 
       return { items: bookmarkRows.map(toSummary), nextCursor: nextCursor && encodeCursor(nextCursor) };
+    },
+
+    /** Those of the bookmarks that exist, by id. */
+    async readSummaries(bookmarkIds: string[]): Promise<Map<string, BookmarkSummary>> {
+      const bookmarkRows = await bookmarkSearchRepo(db).listByIds(bookmarkIds);
+
+      return new Map(bookmarkRows.map((bookmarkRow) => [bookmarkRow.id, toSummary(bookmarkRow)]));
+    },
+
+    /** Deletes what the user approved in the cleanup queue. */
+    async trashFromCleanup(transaction: Db, bookmarkIds: string[]): Promise<number> {
+      return trashInApp(transaction, bookmarkIds, 'cleanup');
+    },
+
+    /** Takes the user's mark away. Announces all of them, marked or not. */
+    async clearLowValue(transaction: Db, bookmarkIds: string[]) {
+      await bookmarksRepo(transaction).setLowValue(bookmarkIds, null, clock.now());
+
+      await announceChanges(transaction, bookmarkIds);
     },
 
     async listFolders(): Promise<FolderTrees> {
@@ -392,6 +427,8 @@ function toSummary(bookmarkRow: BookmarkListRow): BookmarkSummary {
   const { id, url, title, domain, faviconUrl, imageUrl, description, status, lowValueAt, createdAt, sourceIds } =
     bookmarkRow;
 
+  const { flaggedReason, failingSince } = bookmarkRow;
+
   return {
     id,
     url,
@@ -404,6 +441,9 @@ function toSummary(bookmarkRow: BookmarkListRow): BookmarkSummary {
     tags: [],
     status,
     lowValue: lowValueAt !== null,
+    ...(flaggedReason === null
+      ? {}
+      : { health: { flaggedReason, since: failingSince!.toISOString() } }),
     sourceIds,
     createdAt: createdAt.toISOString(),
   };

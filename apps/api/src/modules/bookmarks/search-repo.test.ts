@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import { createBookmark, createDevice, createPlacement } from '../../../test/helpers/seed.ts';
 import { createTestDb } from '../../../test/helpers/test-db.ts';
-import { decodeCursor, encodeCursor, type BookmarkSort } from './cursor.ts';
+import { encodeCursor } from '../../lib/cursor.ts';
+import { decodeBookmarkCursor, type BookmarkSort } from './cursor.ts';
 import { bookmarkSearchRepo, type BookmarkFilters } from './search-repo.ts';
 
 const { db } = await createTestDb();
@@ -153,7 +154,7 @@ describe('paging', () => {
       do {
         const { bookmarkRows, nextCursor } = await searchRepo.search(filters, {
           sort,
-          after: cursorText === null ? null : decodeCursor(cursorText, sort),
+          after: cursorText === null ? null : decodeBookmarkCursor(cursorText, sort),
           // Small enough to end inside a group of equal titles.
           limit: 25,
         });
@@ -195,7 +196,7 @@ describe('paging', () => {
     ].map((key) => Buffer.from(JSON.stringify({ sort: 'created', key, id: guideId })).toString('base64url'));
 
     for (const badCursor of ['', 'nonsense', titleCursor, ...badDates]) {
-      assert.throws(() => decodeCursor(badCursor, 'created'), { code: 'VALIDATION_FAILED' });
+      assert.throws(() => decodeBookmarkCursor(badCursor, 'created'), { code: 'VALIDATION_FAILED' });
     }
   });
 });

@@ -65,7 +65,7 @@ function mockBookmarksApi() {
 
       receivedBodies.push(updateRequest);
 
-      storedBookmarks[0]!.title = updateRequest.title;
+      storedBookmarks[0]!.title = updateRequest.title!;
 
       return HttpResponse.json(toDetail(storedBookmarks[0]!));
     }),
