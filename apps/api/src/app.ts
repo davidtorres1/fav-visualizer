@@ -14,6 +14,7 @@ import type { DbPool } from './db/client.ts';
 import type { Clock } from './lib/clock.ts';
 import { authRoutes } from './modules/auth/routes.ts';
 import { createAuthService } from './modules/auth/service.ts';
+import { bookmarksRoutes } from './modules/bookmarks/routes.ts';
 import { createBookmarksService } from './modules/bookmarks/service.ts';
 import { devicesRoutes } from './modules/devices/routes.ts';
 import { createDevicesService } from './modules/devices/service.ts';
@@ -62,6 +63,8 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
         coerceTypes: 'array',
         // Unknown fields are rejected, not silently dropped (TD §6).
         removeAdditional: false,
+        // Otherwise `?limit=Infinity` skips the check of its maximum.
+        strictNumbers: false,
       },
     },
   }).withTypeProvider<TypeBoxTypeProvider>();
@@ -98,6 +101,8 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
   await app.register(authRoutes, { authService });
 
   await app.register(devicesRoutes, { devicesService });
+
+  await app.register(bookmarksRoutes, { bookmarksService });
 
   await app.register(syncRoutes, { syncService, snapshotService });
 

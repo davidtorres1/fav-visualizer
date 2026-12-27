@@ -8,6 +8,28 @@ export type BookmarkStateRow = { id: string; normalizedUrl: string } & (
   | { status: 'trashed'; trashedAt: Date; trashReason: TrashReason }
 );
 
+export interface BookmarkDetailRow {
+  id: string;
+  url: string;
+  title: string;
+  domain: string;
+  status: 'active' | 'trashed';
+  lowValueAt: Date | null;
+  createdAt: Date;
+  taggingStatus: 'pending' | 'done' | 'failed';
+  taggingError: string | null;
+  taggedAt: Date | null;
+}
+
+export interface BookmarkPlacementRow {
+  sourceId: string;
+  sourceName: string;
+  externalId: string;
+  folderPath: string[];
+  url: string;
+  title: string;
+}
+
 export interface NewBookmark {
   id: string;
   normalizedUrl: string;
@@ -26,6 +48,24 @@ export function bookmarksRepo(db: Db) {
         select id, normalized_url, status, trashed_at, trash_reason
         from bookmarks
         where md5(normalized_url) in (select md5(wanted_url) from unnest(${normalizedUrls}::text[]) as wanted_url)`;
+    },
+
+    async findDetail(bookmarkId: string): Promise<BookmarkDetailRow | null> {
+      const [detailRow] = await db<BookmarkDetailRow[]>`
+        select id, url, title, domain, status, low_value_at, created_at, tagging_status, tagging_error, tagged_at
+        from bookmarks
+        where id = ${bookmarkId}`;
+
+      return detailRow ?? null;
+    },
+
+    async listBrowserPlacements(bookmarkId: string): Promise<BookmarkPlacementRow[]> {
+      return db<BookmarkPlacementRow[]>`
+        select p.source_id, s.name as source_name, p.external_id, p.folder_path, p.url, p.title
+        from placements p
+        join sources s on s.id = p.source_id
+        where p.bookmark_id = ${bookmarkId} and s.kind = 'browser'
+        order by s.name, s.id, p.folder_path, p.external_id`;
     },
 
     async insertMany(newBookmarks: NewBookmark[]) {
