@@ -1,0 +1,17 @@
+{
+  "data": {
+    "bookmark_timeline_v3": {
+      "list": {
+        "rows": [
+          {
+            "kind": "post",
+            "post": {
+              "id": "1005",
+              "body": "Two links"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,4 +1,7 @@
 import { pairBrowser } from '../api/client.ts';
+import type { BatchQueue } from '../sources/batch-queue.ts';
+import { storedArrivedBatches } from '../sources/batch-sender.ts';
+import { sourceReaders } from '../sources/registry.ts';
 import type { Outbox } from '../storage/outbox.ts';
 import { storedPairing } from '../storage/pairing.ts';
 import { forgetSnapshotRequests, requestSnapshot } from '../storage/snapshot-request.ts';
@@ -11,13 +14,14 @@ import { detectBrowser } from './detect-browser.ts';
 
 export interface ConnectionDeps {
   outbox: Outbox;
+  batchQueue: BatchQueue;
   syncEngine: SyncEngine;
 }
 
 /** Trades the code for a token, and asks for a snapshot of every bookmark. */
 export async function connectBrowser(
   { code, name }: { code: string; name: string },
-  { outbox, syncEngine }: ConnectionDeps,
+  { syncEngine, ...queues }: ConnectionDeps,
 ): Promise<void> {
   const { deviceId, token } = await pairBrowser({
     code,
@@ -29,7 +33,7 @@ export async function connectBrowser(
   // Alone, so that a sync for an earlier pairing can't write its progress after this.
   await syncEngine.runAlone(async () => {
     // To the server this is a new device, so nothing from an earlier pairing counts.
-    await forgetSyncState(outbox);
+    await forgetSyncState(queues);
 
     await requestSnapshot();
 
@@ -39,17 +43,26 @@ export async function connectBrowser(
 }
 
 /** Stops syncing. The server only learns of it in the web app, where the browser can be disconnected. */
-export async function disconnectBrowser({ outbox, syncEngine }: ConnectionDeps): Promise<void> {
+export async function disconnectBrowser({ syncEngine, ...queues }: ConnectionDeps): Promise<void> {
   // Right away: a sync that is running can't send anything after this.
   await storedPairing.clear();
 
-  await syncEngine.runAlone(() => forgetSyncState(outbox));
+  await syncEngine.runAlone(() => forgetSyncState(queues));
 }
 
-async function forgetSyncState(outbox: Outbox): Promise<void> {
+async function forgetSyncState({ outbox, batchQueue }: Omit<ConnectionDeps, 'syncEngine'>): Promise<void> {
   await outbox.clear();
+
+  await batchQueue.clear();
 
   await forgetSnapshotProgress();
 
-  await Promise.all([forgetOps(), storedAppFolderId.clear(), forgetSnapshotRequests(), storedSyncStatus.clear()]);
+  await Promise.all([
+    forgetOps(),
+    storedAppFolderId.clear(),
+    forgetSnapshotRequests(),
+    storedSyncStatus.clear(),
+    storedArrivedBatches.clear(),
+    ...Object.values(sourceReaders).map((sourceReader) => sourceReader.forgetUploads()),
+  ]);
 }

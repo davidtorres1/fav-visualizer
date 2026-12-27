@@ -3,6 +3,7 @@ import { createFakeAlarms } from './alarms.ts';
 import { createFakeBookmarks } from './bookmarks.ts';
 import { createFakeRuntime } from './runtime.ts';
 import { createFakeStorage } from './storage.ts';
+import { createFakeTabs } from './tabs.ts';
 import { createFakeWebSockets } from './web-socket.ts';
 
 export type FakeChrome = ReturnType<typeof installFakeChrome>;
@@ -15,9 +16,18 @@ export function installFakeChrome() {
 
   const { alarmsApi, fireAlarm, ...fakeAlarms } = createFakeAlarms();
 
-  const { runtimeApi, ...fakeRuntime } = createFakeRuntime();
+  const { runtimeApi, sendFromTab, ...fakeRuntime } = createFakeRuntime();
 
-  vi.stubGlobal('chrome', { bookmarks: bookmarksApi, storage: storageApi, alarms: alarmsApi, runtime: runtimeApi });
+  const { tabsApi, scriptingApi, ...fakeTabs } = createFakeTabs();
+
+  vi.stubGlobal('chrome', {
+    bookmarks: bookmarksApi,
+    storage: storageApi,
+    alarms: alarmsApi,
+    runtime: runtimeApi,
+    tabs: tabsApi,
+    scripting: scriptingApi,
+  });
 
   const { FakeWebSocket, openedSockets } = createFakeWebSockets();
 
@@ -32,13 +42,15 @@ export function installFakeChrome() {
     runtime: runtimeApi,
     importBookmarks,
     fireAlarm,
+    sendFromTab,
+    tabs: fakeTabs,
 
     /**
      * What's left when Chrome stops the service worker: bookmarks, storage and
      * alarms stay; listeners and module state are gone. Import the modules again after it.
      */
     stopWorker() {
-      for (const fakeApi of [fakeBookmarks, fakeStorage, fakeAlarms, fakeRuntime]) {
+      for (const fakeApi of [fakeBookmarks, fakeStorage, fakeAlarms, fakeRuntime, fakeTabs]) {
         fakeApi.removeAllListeners();
       }
 

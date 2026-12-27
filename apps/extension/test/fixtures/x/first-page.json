@@ -1,0 +1,643 @@
+{
+  "data": {
+    "bookmark_timeline_v2": {
+      "timeline": {
+        "instructions": [
+          {
+            "type": "TimelineAddEntries",
+            "entries": [
+              {
+                "entryId": "tweet-1005",
+                "sortIndex": "181005",
+                "content": {
+                  "entryType": "TimelineTimelineItem",
+                  "__typename": "TimelineTimelineItem",
+                  "itemContent": {
+                    "itemType": "TimelineTweet",
+                    "__typename": "TimelineTweet",
+                    "tweet_results": {
+                      "result": {
+                        "__typename": "Tweet",
+                        "rest_id": "1005",
+                        "core": {
+                          "user_results": {
+                            "result": {
+                              "__typename": "User",
+                              "id": "VXNlcjo501",
+                              "rest_id": "501",
+                              "is_blue_verified": false,
+                              "core": {
+                                "created_at": "Tue Mar 21 20:50:14 +0000 2006",
+                                "name": "Ada Lovelace",
+                                "screen_name": "ada"
+                              },
+                              "legacy": {
+                                "followers_count": 1
+                              }
+                            }
+                          }
+                        },
+                        "unmention_data": {},
+                        "edit_control": {
+                          "edit_tweet_ids": [
+                            "1005"
+                          ]
+                        },
+                        "views": {
+                          "state": "Enabled"
+                        },
+                        "source": "<a>X Web App</a>",
+                        "legacy": {
+                          "bookmark_count": 3,
+                          "bookmarked": true,
+                          "created_at": "Thu Jan 01 10:00:00 +0000 2026",
+                          "conversation_id_str": "1005",
+                          "display_text_range": [
+                            0,
+                            61
+                          ],
+                          "entities": {
+                            "hashtags": [],
+                            "symbols": [],
+                            "timestamps": [],
+                            "urls": [
+                              {
+                                "display_url": "example.com/a?x=1&y=",
+                                "expanded_url": "https://example.com/a?x=1&y=2",
+                                "url": "https://t.co/a1",
+                                "indices": [
+                                  0,
+                                  23
+                                ]
+                              },
+                              {
+                                "display_url": "example.org/b",
+                                "expanded_url": "https://example.org/b",
+                                "url": "https://t.co/a2",
+                                "indices": [
+                                  0,
+                                  23
+                                ]
+                              }
+                            ],
+                            "user_mentions": []
+                          },
+                          "full_text": "Two links: https://t.co/a1 and https://t.co/a2 where 1 &lt; 2",
+                          "lang": "en",
+                          "user_id_str": "501",
+                          "id_str": "1005"
+                        }
+                      }
+                    },
+                    "tweetDisplayType": "Tweet"
+                  }
+                }
+              },
+              {
+                "entryId": "tweet-1004",
+                "sortIndex": "181004",
+                "content": {
+                  "entryType": "TimelineTimelineItem",
+                  "__typename": "TimelineTimelineItem",
+                  "itemContent": {
+                    "itemType": "TimelineTweet",
+                    "__typename": "TimelineTweet",
+                    "tweet_results": {
+                      "result": {
+                        "__typename": "Tweet",
+                        "rest_id": "1004",
+                        "core": {
+                          "user_results": {
+                            "result": {
+                              "__typename": "User",
+                              "id": "VXNlcjo502",
+                              "rest_id": "502",
+                              "is_blue_verified": false,
+                              "legacy": {
+                                "name": "Grace",
+                                "screen_name": "grace_h",
+                                "followers_count": 1
+                              }
+                            }
+                          }
+                        },
+                        "unmention_data": {},
+                        "edit_control": {
+                          "edit_tweet_ids": [
+                            "1004"
+                          ]
+                        },
+                        "views": {
+                          "state": "Enabled"
+                        },
+                        "source": "<a>X Web App</a>",
+                        "legacy": {
+                          "bookmark_count": 3,
+                          "bookmarked": true,
+                          "created_at": "Thu Jan 01 10:00:00 +0000 2026",
+                          "conversation_id_str": "1004",
+                          "display_text_range": [
+                            0,
+                            289
+                          ],
+                          "entities": {
+                            "hashtags": [],
+                            "symbols": [],
+                            "timestamps": [],
+                            "urls": [],
+                            "user_mentions": []
+                          },
+                          "full_text": "A long story &amp; its end. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matt… https://t.co/self",
+                          "lang": "en",
+                          "user_id_str": "502",
+                          "id_str": "1004"
+                        },
+                        "note_tweet": {
+                          "is_expandable": true,
+                          "note_tweet_results": {
+                            "result": {
+                              "id": "Tm90ZQ",
+                              "text": "A long story &amp; its end. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. All of it matters. Read more: https://t.co/long1",
+                              "entity_set": {
+                                "hashtags": [],
+                                "symbols": [],
+                                "urls": [
+                                  {
+                                    "display_url": "example.com/long",
+                                    "expanded_url": "https://example.com/long",
+                                    "url": "https://t.co/long1",
+                                    "indices": [
+                                      0,
+                                      23
+                                    ]
+                                  }
+                                ],
+                                "user_mentions": []
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "tweetDisplayType": "Tweet"
+                  }
+                }
+              },
+              {
+                "entryId": "tweet-1003",
+                "sortIndex": "181003",
+                "content": {
+                  "entryType": "TimelineTimelineItem",
+                  "__typename": "TimelineTimelineItem",
+                  "itemContent": {
+                    "itemType": "TimelineTweet",
+                    "__typename": "TimelineTweet",
+                    "tweet_results": {
+                      "result": {
+                        "__typename": "Tweet",
+                        "rest_id": "1003",
+                        "core": {
+                          "user_results": {
+                            "result": {
+                              "__typename": "User",
+                              "id": "VXNlcjo501",
+                              "rest_id": "501",
+                              "is_blue_verified": false,
+                              "core": {
+                                "created_at": "Tue Mar 21 20:50:14 +0000 2006",
+                                "name": "Ada Lovelace",
+                                "screen_name": "ada"
+                              },
+                              "legacy": {
+                                "followers_count": 1
+                              }
+                            }
+                          }
+                        },
+                        "unmention_data": {},
+                        "edit_control": {
+                          "edit_tweet_ids": [
+                            "1003"
+                          ]
+                        },
+                        "views": {
+                          "state": "Enabled"
+                        },
+                        "source": "<a>X Web App</a>",
+                        "legacy": {
+                          "bookmark_count": 3,
+                          "bookmarked": true,
+                          "created_at": "Thu Jan 01 10:00:00 +0000 2026",
+                          "conversation_id_str": "1003",
+                          "display_text_range": [
+                            0,
+                            32
+                          ],
+                          "entities": {
+                            "hashtags": [],
+                            "symbols": [],
+                            "timestamps": [],
+                            "urls": [],
+                            "user_mentions": [],
+                            "media": [
+                              {
+                                "display_url": "pic.x.com/p1",
+                                "expanded_url": "https://x.com/ada/status/1003/photo/1",
+                                "id_str": "1",
+                                "indices": [
+                                  10,
+                                  33
+                                ],
+                                "media_url_https": "https://pbs.twimg.com/media/p1.jpg",
+                                "type": "photo",
+                                "url": "https://t.co/media1"
+                              },
+                              {
+                                "id_str": "2",
+                                "media_url_https": "https://pbs.twimg.com/thumb/v1.jpg",
+                                "type": "video",
+                                "url": "https://t.co/media1",
+                                "video_info": {
+                                  "aspect_ratio": [
+                                    16,
+                                    9
+                                  ],
+                                  "variants": [
+                                    {
+                                      "content_type": "application/x-mpegURL",
+                                      "url": "https://video.twimg.com/v1.m3u8"
+                                    },
+                                    {
+                                      "bitrate": 256000,
+                                      "content_type": "video/mp4",
+                                      "url": "https://video.twimg.com/v1-small.mp4"
+                                    },
+                                    {
+                                      "bitrate": 2176000,
+                                      "content_type": "video/mp4",
+                                      "url": "https://video.twimg.com/v1-large.mp4"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "id_str": "3",
+                                "media_url_https": "https://pbs.twimg.com/thumb/g1.jpg",
+                                "type": "animated_gif",
+                                "url": "https://t.co/media1",
+                                "video_info": {
+                                  "variants": [
+                                    {
+                                      "bitrate": 0,
+                                      "content_type": "video/mp4",
+                                      "url": "https://video.twimg.com/g1.mp4"
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          },
+                          "full_text": "Look at this https://t.co/media1",
+                          "lang": "en",
+                          "user_id_str": "501",
+                          "id_str": "1003",
+                          "extended_entities": {
+                            "media": [
+                              {
+                                "display_url": "pic.x.com/p1",
+                                "expanded_url": "https://x.com/ada/status/1003/photo/1",
+                                "id_str": "1",
+                                "indices": [
+                                  10,
+                                  33
+                                ],
+                                "media_url_https": "https://pbs.twimg.com/media/p1.jpg",
+                                "type": "photo",
+                                "url": "https://t.co/media1"
+                              },
+                              {
+                                "id_str": "2",
+                                "media_url_https": "https://pbs.twimg.com/thumb/v1.jpg",
+                                "type": "video",
+                                "url": "https://t.co/media1",
+                                "video_info": {
+                                  "aspect_ratio": [
+                                    16,
+                                    9
+                                  ],
+                                  "variants": [
+                                    {
+                                      "content_type": "application/x-mpegURL",
+                                      "url": "https://video.twimg.com/v1.m3u8"
+                                    },
+                                    {
+                                      "bitrate": 256000,
+                                      "content_type": "video/mp4",
+                                      "url": "https://video.twimg.com/v1-small.mp4"
+                                    },
+                                    {
+                                      "bitrate": 2176000,
+                                      "content_type": "video/mp4",
+                                      "url": "https://video.twimg.com/v1-large.mp4"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "id_str": "3",
+                                "media_url_https": "https://pbs.twimg.com/thumb/g1.jpg",
+                                "type": "animated_gif",
+                                "url": "https://t.co/media1",
+                                "video_info": {
+                                  "variants": [
+                                    {
+                                      "bitrate": 0,
+                                      "content_type": "video/mp4",
+                                      "url": "https://video.twimg.com/g1.mp4"
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "tweetDisplayType": "Tweet"
+                  }
+                }
+              },
+              {
+                "entryId": "tweet-1002",
+                "sortIndex": "181002",
+                "content": {
+                  "entryType": "TimelineTimelineItem",
+                  "__typename": "TimelineTimelineItem",
+                  "itemContent": {
+                    "itemType": "TimelineTweet",
+                    "__typename": "TimelineTweet",
+                    "tweet_results": {
+                      "result": {
+                        "__typename": "Tweet",
+                        "rest_id": "1002",
+                        "core": {
+                          "user_results": {
+                            "result": {
+                              "__typename": "User",
+                              "id": "VXNlcjo501",
+                              "rest_id": "501",
+                              "is_blue_verified": false,
+                              "core": {
+                                "created_at": "Tue Mar 21 20:50:14 +0000 2006",
+                                "name": "Ada Lovelace",
+                                "screen_name": "ada"
+                              },
+                              "legacy": {
+                                "followers_count": 1
+                              }
+                            }
+                          }
+                        },
+                        "unmention_data": {},
+                        "edit_control": {
+                          "edit_tweet_ids": [
+                            "1002"
+                          ]
+                        },
+                        "views": {
+                          "state": "Enabled"
+                        },
+                        "source": "<a>X Web App</a>",
+                        "legacy": {
+                          "bookmark_count": 3,
+                          "bookmarked": true,
+                          "created_at": "Thu Jan 01 10:00:00 +0000 2026",
+                          "conversation_id_str": "1002",
+                          "display_text_range": [
+                            0,
+                            17
+                          ],
+                          "entities": {
+                            "hashtags": [],
+                            "symbols": [],
+                            "timestamps": [],
+                            "urls": [],
+                            "user_mentions": []
+                          },
+                          "full_text": "I agree with this",
+                          "lang": "en",
+                          "user_id_str": "501",
+                          "id_str": "1002"
+                        },
+                        "is_quote_status": true,
+                        "quoted_status_result": {
+                          "result": {
+                            "__typename": "Tweet",
+                            "rest_id": "9001",
+                            "core": {
+                              "user_results": {
+                                "result": {
+                                  "__typename": "User",
+                                  "id": "VXNlcjo502",
+                                  "rest_id": "502",
+                                  "is_blue_verified": false,
+                                  "legacy": {
+                                    "name": "Grace",
+                                    "screen_name": "grace_h",
+                                    "followers_count": 1
+                                  }
+                                }
+                              }
+                            },
+                            "unmention_data": {},
+                            "edit_control": {
+                              "edit_tweet_ids": [
+                                "9001"
+                              ]
+                            },
+                            "views": {
+                              "state": "Enabled"
+                            },
+                            "source": "<a>X Web App</a>",
+                            "legacy": {
+                              "bookmark_count": 3,
+                              "bookmarked": true,
+                              "created_at": "Thu Jan 01 10:00:00 +0000 2026",
+                              "conversation_id_str": "9001",
+                              "display_text_range": [
+                                0,
+                                15
+                              ],
+                              "entities": {
+                                "hashtags": [],
+                                "symbols": [],
+                                "timestamps": [],
+                                "urls": [],
+                                "user_mentions": []
+                              },
+                              "full_text": "The quoted post",
+                              "lang": "en",
+                              "user_id_str": "502",
+                              "id_str": "9001"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "tweetDisplayType": "Tweet"
+                  }
+                }
+              },
+              {
+                "entryId": "tweet-1001",
+                "sortIndex": "181001",
+                "content": {
+                  "entryType": "TimelineTimelineItem",
+                  "__typename": "TimelineTimelineItem",
+                  "itemContent": {
+                    "itemType": "TimelineTweet",
+                    "__typename": "TimelineTweet",
+                    "tweet_results": {
+                      "result": {
+                        "__typename": "TweetWithVisibilityResults",
+                        "tweet": {
+                          "__typename": "Tweet",
+                          "rest_id": "1001",
+                          "core": {
+                            "user_results": {
+                              "result": {
+                                "__typename": "User",
+                                "id": "VXNlcjo502",
+                                "rest_id": "502",
+                                "is_blue_verified": false,
+                                "legacy": {
+                                  "name": "Grace",
+                                  "screen_name": "grace_h",
+                                  "followers_count": 1
+                                }
+                              }
+                            }
+                          },
+                          "unmention_data": {},
+                          "edit_control": {
+                            "edit_tweet_ids": [
+                              "1001"
+                            ]
+                          },
+                          "views": {
+                            "state": "Enabled"
+                          },
+                          "source": "<a>X Web App</a>",
+                          "legacy": {
+                            "bookmark_count": 3,
+                            "bookmarked": true,
+                            "created_at": "Thu Jan 01 10:00:00 +0000 2026",
+                            "conversation_id_str": "1001",
+                            "display_text_range": [
+                              0,
+                              20
+                            ],
+                            "entities": {
+                              "hashtags": [],
+                              "symbols": [],
+                              "timestamps": [],
+                              "urls": [],
+                              "user_mentions": []
+                            },
+                            "full_text": "Only some can answer",
+                            "lang": "en",
+                            "user_id_str": "502",
+                            "id_str": "1001"
+                          }
+                        },
+                        "limitedActionResults": {
+                          "limited_actions": []
+                        }
+                      }
+                    },
+                    "tweetDisplayType": "Tweet"
+                  }
+                }
+              },
+              {
+                "entryId": "tweet-1000",
+                "sortIndex": "181000",
+                "content": {
+                  "entryType": "TimelineTimelineItem",
+                  "__typename": "TimelineTimelineItem",
+                  "itemContent": {
+                    "itemType": "TimelineTweet",
+                    "__typename": "TimelineTweet",
+                    "tweet_results": {
+                      "result": {
+                        "__typename": "TweetTombstone",
+                        "tombstone": {
+                          "__typename": "TextTombstone",
+                          "text": {
+                            "text": "This Post is from a suspended account."
+                          }
+                        }
+                      }
+                    },
+                    "tweetDisplayType": "Tweet"
+                  }
+                }
+              },
+              {
+                "entryId": "tweet-999",
+                "sortIndex": "18999",
+                "content": {
+                  "entryType": "TimelineTimelineItem",
+                  "__typename": "TimelineTimelineItem",
+                  "itemContent": {
+                    "itemType": "TimelineTweet",
+                    "__typename": "TimelineTweet",
+                    "tweet_results": {},
+                    "tweetDisplayType": "Tweet"
+                  }
+                }
+              },
+              {
+                "entryId": "messageprompt-1",
+                "sortIndex": "2",
+                "content": {
+                  "entryType": "TimelineTimelineItem",
+                  "itemContent": {
+                    "itemType": "TimelineMessagePrompt",
+                    "content": {
+                      "headerText": "Try Premium"
+                    }
+                  }
+                }
+              },
+              {
+                "entryId": "cursor-top-1",
+                "sortIndex": "1",
+                "content": {
+                  "entryType": "TimelineTimelineCursor",
+                  "__typename": "TimelineTimelineCursor",
+                  "value": "top-1",
+                  "cursorType": "Top"
+                }
+              },
+              {
+                "entryId": "cursor-bottom-1",
+                "sortIndex": "1",
+                "content": {
+                  "entryType": "TimelineTimelineCursor",
+                  "__typename": "TimelineTimelineCursor",
+                  "value": "bottom-1",
+                  "cursorType": "Bottom",
+                  "stopOnEmptyResponse": true
+                }
+              }
+            ]
+          }
+        ],
+        "responseObjects": {
+          "feedbackActions": []
+        }
+      }
+    }
+  }
+}

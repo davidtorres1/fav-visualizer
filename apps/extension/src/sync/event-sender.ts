@@ -19,7 +19,7 @@ export async function sendWaitingEvents(outbox: Outbox): Promise<void> {
       const batchEntries = waitingEntries.slice(batchStart, batchStart + MAX_EVENTS_PER_BATCH);
 
       try {
-        await sendEvents({ events: batchEntries.map((batchEntry) => batchEntry.syncEvent) });
+        await sendEvents({ events: batchEntries.map((batchEntry) => batchEntry.queuedItem) });
       } catch (sendError) {
         // Any other failure keeps the events for the next alarm.
         if (!(sendError instanceof ApiError) || sendError.code !== 'VALIDATION_FAILED') {

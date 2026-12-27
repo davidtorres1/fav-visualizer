@@ -210,16 +210,20 @@ A **source** is where bookmarks come from. Two kinds exist today:
   - **Trigger.** I start a run from the popup: *Sync X* (new posts) or *Full X sync* (the whole list, which also detects removals). Nothing runs in the background.
   - **Reading.** The extension opens `https://x.com/i/bookmarks` in an inactive tab and scrolls it at a steady pace. A script in the page's main world copies the timeline JSON that X's own web app loads, and hands it to the extension. The extension sends no requests to X itself. The signed-in account (X user id and handle) is read from the page.
   - **Parsing.** `sources/x/parse-timeline.ts` turns that JSON into `XPost` items: post id, author, full text (long posts included), posted time, expanded links and media URLs. It's the only code that knows X's format, and it's tested against recorded fixtures, so a change on X's side means updating one parser and its fixtures.
-  - **Stop rules.** *Sync X* stops after two responses in a row with no post it hasn't uploaded before (it keeps the uploaded ids in `chrome.storage.local`). *Full X sync* stops when X returns no more posts. Both stop early, as an incomplete run, when the tab closes, the page asks for a login, the parser recognizes nothing, or 10 minutes pass. The popup shows the result.
-  - **Upload.** Batches of ≤ 200 posts go through the outbox, with the same retry rules as browser events.
+  - **Stop rules.** *Sync X* stops after two responses in a row with no post it hasn't uploaded before (it keeps the uploaded ids in `chrome.storage.local`). *Full X sync* stops when X returns no more posts. Both stop early, as an incomplete run, when the tab closes, the page asks for a login, the parser recognizes nothing, X stops answering for a minute, or 10 minutes pass. The end of the list only counts when every part before it was read (each request names the cursor of the part before) and every post in it could be parsed; otherwise the run is incomplete, because missed posts would count as removed. The popup shows the result.
+  - **Upload.** Batches of ≤ 200 posts wait in a stored queue like the outbox, with the same retry rules as browser events. If the server refuses one, the last batch of that run is sent without `reachedEnd`.
   - Every extension-read source implements one interface, so the popup and the outbox handle them the same way:
     ```ts
     // extension/src/sources/reader.ts
-    export interface SourceReader<K extends SourceKind> {
+    export interface SourceReader<K extends ReadOnlySourceKind> {
       kind: K;
       hostPermissions: string[];
-      run(mode: 'new' | 'full', send: (batch: SourceSyncBatch<K>) => Promise<void>,
-          signal: AbortSignal): Promise<{ complete: boolean; items: number; reason?: string }>;
+      run(options: { mode: 'new' | 'full'; send: (batch: SourceSyncBatch<K>) => Promise<void>;
+          onProgress: (items: number) => Promise<void>; signal: AbortSignal;
+      }): Promise<{ complete: boolean; items: number; reason?: string }>;
+      /** The server has this batch: *Sync X* can stop at its posts from now on. */
+      noteUploaded(batch: SourceSyncBatch<K>): Promise<void>;
+      forgetUploads(): Promise<void>;
     }
     ```
 - **Adding a source.**

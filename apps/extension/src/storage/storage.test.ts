@@ -52,7 +52,7 @@ describe('stored values', () => {
 
 describe('outbox', () => {
   const readNodeIds = async (outbox: Awaited<ReturnType<typeof loadOutbox>>, maxEntries = 100) =>
-    (await outbox.readOldest(maxEntries)).map((outboxEntry) => outboxEntry.syncEvent.nodeId);
+    (await outbox.readOldest(maxEntries)).map((outboxEntry) => outboxEntry.queuedItem.nodeId);
 
   test('keeps the order of appends that overlap', async () => {
     const outbox = await loadOutbox();

@@ -1,3 +1,5 @@
+import type { BatchQueue } from '../sources/batch-queue.ts';
+import { sendWaitingBatches } from '../sources/batch-sender.ts';
 import type { Outbox } from '../storage/outbox.ts';
 import { storedPairing } from '../storage/pairing.ts';
 import { storeSyncError, storedSyncStatus } from '../storage/sync-state.ts';
@@ -10,6 +12,7 @@ export type SyncEngine = ReturnType<typeof createSyncEngine>;
 
 export interface SyncEngineDeps {
   outbox: Outbox;
+  batchQueue: BatchQueue;
   echoGuard: EchoGuard;
   /** Resolves once the changes until now are in the outbox. */
   whenCollected: () => Promise<void>;
@@ -80,7 +83,7 @@ export function createSyncEngine(syncDeps: SyncEngineDeps) {
 }
 
 /** Returns false after a problem. */
-async function syncOnce({ outbox, echoGuard, whenCollected }: SyncEngineDeps): Promise<boolean> {
+async function syncOnce({ outbox, batchQueue, echoGuard, whenCollected }: SyncEngineDeps): Promise<boolean> {
   try {
     if ((await storedPairing.get()).status !== 'paired') {
       return true;
@@ -99,6 +102,9 @@ async function syncOnce({ outbox, echoGuard, whenCollected }: SyncEngineDeps): P
     if (await pullOps({ echoGuard, sendEvents })) {
       await sendEverything(outbox);
     }
+
+    // Last, because this browser's own bookmarks matter more.
+    await sendWaitingBatches(batchQueue);
 
     // Disconnected meanwhile: then there's nothing to show.
     if ((await storedPairing.get()).status === 'paired') {

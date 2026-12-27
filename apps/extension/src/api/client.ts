@@ -4,12 +4,14 @@ import {
   PairResponse,
   SnapshotDoneResponse,
   SnapshotPartResponse,
+  SourceSyncResponse,
   WsTicketResponse,
   type ErrorCode,
   type EventsRequest,
   type OpResult,
   type PairRequest,
   type SnapshotRequest,
+  type SourceSyncBatch,
 } from '@fav/shared';
 import { Type, type Static, type TSchema } from 'typebox';
 import { Value } from 'typebox/value';
@@ -62,6 +64,11 @@ export async function fetchOps(afterOpId: number): Promise<Static<typeof LooseOp
 
 export async function ackOps(opResults: OpResult[]): Promise<void> {
   await callAsDevice('/v1/sync/ops/ack', { body: { results: opResults }, responseSchema: Type.Null() });
+}
+
+/** A part of what the extension read from a site, such as posts bookmarked on X. */
+export async function sendSourceBatch(sourceBatch: SourceSyncBatch): Promise<SourceSyncResponse> {
+  return callAsDevice('/v1/sources/sync', { body: sourceBatch, responseSchema: SourceSyncResponse });
 }
 
 /** Opens one WebSocket, soon. */

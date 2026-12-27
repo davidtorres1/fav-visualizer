@@ -3,6 +3,7 @@ import { startLiveConnection } from './api/ws.ts';
 import { onPopupRequest } from './messages.ts';
 import { createConnectAttempts } from './pairing/connect-attempt.ts';
 import { connectBrowser, disconnectBrowser } from './pairing/connection.ts';
+import { createBatchQueue } from './sources/batch-queue.ts';
 import { createOutbox } from './storage/outbox.ts';
 import { requestSnapshot } from './storage/snapshot-request.ts';
 import { startAlarms } from './sync/alarms.ts';
@@ -18,6 +19,8 @@ export default defineBackground(() => {
 
   const outbox = createOutbox();
 
+  const batchQueue = createBatchQueue();
+
   const connectAttempts = createConnectAttempts();
 
   const echoGuard = createEchoGuard();
@@ -28,7 +31,7 @@ export default defineBackground(() => {
     onStored: () => void syncEngine.syncNewEvents(),
   });
 
-  const syncEngine = createSyncEngine({ outbox, echoGuard, whenCollected });
+  const syncEngine = createSyncEngine({ outbox, batchQueue, echoGuard, whenCollected });
 
   const sendNewSnapshot = async () => {
     await requestSnapshot().catch((storageError: unknown) => {
@@ -40,12 +43,12 @@ export default defineBackground(() => {
 
   onPopupRequest(async (popupRequest) => {
     if (popupRequest.type === 'disconnect') {
-      await disconnectBrowser({ outbox, syncEngine });
+      await disconnectBrowser({ outbox, batchQueue, syncEngine });
 
       return;
     }
 
-    await connectAttempts.run(() => connectBrowser(popupRequest, { outbox, syncEngine }));
+    await connectAttempts.run(() => connectBrowser(popupRequest, { outbox, batchQueue, syncEngine }));
 
     // The popup shows the connection without waiting for the first snapshot.
     void syncEngine.sync();
