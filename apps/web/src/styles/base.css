@@ -170,6 +170,22 @@ textarea {
   text-underline-offset: 0.35em;
 }
 
+.live-banner-text {
+  position: fixed;
+  z-index: 3;
+  bottom: 1rem;
+  left: 1rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  /* A server that restarts is back before this. */
+  animation: appear 0s 2s backwards;
+}
+
 .page-title {
   font: 700 2rem/1.1 var(--font-display);
   letter-spacing: -0.02em;

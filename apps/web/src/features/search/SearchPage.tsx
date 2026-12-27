@@ -11,6 +11,7 @@ import { FolderTree } from './FolderTree.tsx';
 import { LoadMoreButton } from './LoadMoreButton.tsx';
 import { SearchBox } from './SearchBox.tsx';
 import { useSearchFilters, type FilterChange } from './search-filters.ts';
+import { useLoadMore } from './use-load-more.ts';
 
 /** The main screen: finding a bookmark fast. */
 export function SearchPage() {
@@ -22,7 +23,7 @@ export function SearchPage() {
 
   const { data: folderTrees, error: foldersError, isPending: areFoldersPending, refetch: refetchFolders } = useFolderTrees();
 
-  const { data, error, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage, refetch } = bookmarksQuery;
+  const { data, error, hasNextPage, isFetchingNextPage, isPlaceholderData, refetch } = bookmarksQuery;
 
   const bookmarks = useMemo(() => data?.pages.flatMap((bookmarkPage) => bookmarkPage.items), [data]);
 
@@ -42,7 +43,7 @@ export function SearchPage() {
 
   const listRef = useRef<HTMLUListElement>(null);
 
-  const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
+  const loadMore = useLoadMore(bookmarksQuery, searchFilters);
 
   const findSearchInput = () => pageRef.current?.querySelector<HTMLElement>('input[type="search"]');
 

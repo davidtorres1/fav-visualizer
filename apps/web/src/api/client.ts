@@ -2,6 +2,9 @@ import { ErrorEnvelope } from '@fav/shared';
 import { Value } from 'typebox/value';
 import { ApiError } from './api-error.ts';
 
+/** A connection that broke silently would otherwise hold up everything that waits for it. */
+const REQUEST_TIMEOUT_MS = 30_000;
+
 type QueryValue = string | number | boolean | undefined;
 
 export interface ApiFetchOptions {
@@ -21,7 +24,7 @@ export async function apiFetch<ResponseBody = undefined>(
   apiPath: string,
   { method = 'GET', body, query, signal }: ApiFetchOptions = {},
 ): Promise<ResponseBody> {
-  const requestInit: RequestInit = { method, credentials: 'same-origin', signal: signal ?? null };
+  const requestInit: RequestInit = { method, credentials: 'same-origin', signal: withTimeout(signal) };
 
   if (body !== undefined) {
     requestInit.headers = { 'content-type': 'application/json' };
@@ -38,11 +41,7 @@ export async function apiFetch<ResponseBody = undefined>(
       throw networkError;
     }
 
-    throw new ApiError({
-      code: 'UNAVAILABLE',
-      status: 0,
-      message: 'Can’t reach the server. Check your connection and try again.',
-    });
+    throw serverUnreachable();
   }
 
   if (!response.ok) {
@@ -60,8 +59,26 @@ export async function apiFetch<ResponseBody = undefined>(
       throw parseError;
     }
 
+    if (parseError instanceof DOMException && parseError.name === 'TimeoutError') {
+      throw serverUnreachable();
+    }
+
     throw unexpectedAnswer(response);
   }
+}
+
+function withTimeout(signal: AbortSignal | undefined): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+
+  return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+}
+
+function serverUnreachable(): ApiError {
+  return new ApiError({
+    code: 'UNAVAILABLE',
+    status: 0,
+    message: 'Can’t reach the server. Check your connection and try again.',
+  });
 }
 
 function toQueryString(query: ApiFetchOptions['query'] = {}): string {

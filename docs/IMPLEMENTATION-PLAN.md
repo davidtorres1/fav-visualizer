@@ -587,7 +587,7 @@ flowchart LR
 
 #### 4.11 Web realtime listener
 - **Objective:** Keep the web app's data fresh from WebSocket messages (TD §7 "Web app").
-- **Files affected:** `apps/web/src/api/ws-listener.ts`, `apps/web/src/components/LiveBanner.tsx`, tests.
+- **Files affected:** `apps/web/src/api/ws-listener.ts`, `apps/web/src/components/LiveBanner.tsx`, `packages/shared/src/live-socket.ts` (moved out of the extension's `ws.ts`), tests.
 - **Dependencies:** 3.5, 4.8
 - **Expected outcome:** One socket per tab. `bookmarks_changed` invalidates bookmark lists and the affected details; `devices_changed` invalidates devices. On disconnect a banner says live updates are paused; it reconnects with backoff and refetches active queries.
 - **Verification criteria:** Tests with a mock socket: a `bookmarks_changed` message invalidates the right query keys; a disconnect shows the banner and a reconnect hides it and refetches.

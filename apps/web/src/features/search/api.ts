@@ -4,17 +4,24 @@ import { apiFetch } from '../../api/client.ts';
 import { queryKeys } from '../../api/query-keys.ts';
 import type { SearchFilters } from './search-filters.ts';
 
-export function useBookmarks({ q, domain, sourceId, folder, status }: SearchFilters) {
-  const listQuery = {
+/** The filters as the API takes them. */
+function toListQuery({ q, domain, sourceId, folder, status }: SearchFilters) {
+  return {
     q: q.trim() || undefined,
     domain: domain ?? undefined,
     sourceId: sourceId ?? undefined,
     folder: folder ?? undefined,
     status: status === 'active' ? undefined : status,
   };
+}
+
+export const bookmarkListKey = (searchFilters: SearchFilters) => queryKeys.bookmarkList(toListQuery(searchFilters));
+
+export function useBookmarks(searchFilters: SearchFilters) {
+  const listQuery = toListQuery(searchFilters);
 
   return useInfiniteQuery({
-    queryKey: queryKeys.bookmarkList(listQuery),
+    queryKey: bookmarkListKey(searchFilters),
     queryFn: ({ pageParam, signal }) =>
       apiFetch<BookmarkPage>('/v1/bookmarks', { query: { ...listQuery, cursor: pageParam ?? undefined }, signal }),
     initialPageParam: null as string | null,

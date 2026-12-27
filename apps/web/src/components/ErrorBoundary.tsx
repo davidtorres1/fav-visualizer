@@ -10,8 +10,7 @@ export function RouteErrorBoundary({ children }: { children: ReactNode }) {
   return (
     <QueryErrorResetBoundary>
       {({ reset }) => (
-        // Keyed by path, so navigating away also clears the error.
-        <ErrorCatcher key={pathname} onRetry={reset}>
+        <ErrorCatcher pathname={pathname} onRetry={reset}>
           {children}
         </ErrorCatcher>
       )}
@@ -20,20 +19,31 @@ export function RouteErrorBoundary({ children }: { children: ReactNode }) {
 }
 
 interface ErrorCatcherProps {
+  pathname: string;
   onRetry: () => void;
   children: ReactNode;
 }
 
 interface ErrorCatcherState {
+  /** Where the error happened, if there is one. */
+  pathname: string;
   caughtError: unknown;
   hasError: boolean;
 }
 
 // React still has no hook for this: an error boundary must be a class.
 class ErrorCatcher extends Component<ErrorCatcherProps, ErrorCatcherState> {
-  override state: ErrorCatcherState = { caughtError: null, hasError: false };
+  override state: ErrorCatcherState = { pathname: this.props.pathname, caughtError: null, hasError: false };
 
-  static getDerivedStateFromError(caughtError: unknown): ErrorCatcherState {
+  /** Navigating away clears the error. Not with a `key`: the header and the live updates would start over too. */
+  static getDerivedStateFromProps(
+    { pathname }: ErrorCatcherProps,
+    catcherState: ErrorCatcherState,
+  ): ErrorCatcherState | null {
+    return pathname === catcherState.pathname ? null : { pathname, caughtError: null, hasError: false };
+  }
+
+  static getDerivedStateFromError(caughtError: unknown): Partial<ErrorCatcherState> {
     return { caughtError, hasError: true };
   }
 

@@ -120,6 +120,7 @@ Dependencies point one way: `routes → service → repo`. Modules call each oth
   Pure and table-tested.
 - **`normalizeTagName(name)`**: lowercase, trim, hyphenate spaces, singularize (with an exceptions list).
 - **Error code catalog**, so every client can branch on `error.code`.
+- **`keepLiveSocket`**, the WebSocket client of the web app and the extension.
 - **`SourceKind`** and each kind's item and sync batch schemas (§3.2).
 
 ### API modules
@@ -622,7 +623,7 @@ Layers, outside in:
 - **TanStack Query:** queries don't retry on 4xx, and retry 5xx/network errors with backoff. A global `401` handler redirects to login.
 - **Mutations** show a toast with the message. Known codes get dedicated UI: `BOOKMARK_EXISTS` → "Open existing"; `TAG_EXISTS` → "Merge instead?".
 - **A React error boundary** per route shows a fallback with `requestId` and a retry button.
-- **On WebSocket disconnect**, a banner says live updates are paused. It reconnects with backoff and refetches active queries after reconnecting.
+- **On WebSocket disconnect**, a banner says live updates are paused. It reconnects with backoff and refetches active queries after reconnecting. The connection logic (ticket, pings, backoff) is `@fav/shared/live-socket`, which the extension uses too. Changes that arrive during a refetch wait for it to finish, so that a long import can't keep the page from loading.
 
 ### Extension
 - **Failed outbox flushes** stay in the `chrome.storage.local` outbox and are retried on the next alarm. Events are never dropped, except a batch the server refuses as invalid: a snapshot replaces it.

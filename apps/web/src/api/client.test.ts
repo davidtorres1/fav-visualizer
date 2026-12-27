@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { errorResponse, mswServer } from '../../test/msw.ts';
 import { ApiError } from './api-error.ts';
 import { apiFetch } from './client.ts';
@@ -80,6 +80,25 @@ describe('apiFetch', () => {
     mswServer.use(http.get('/v1/things', () => HttpResponse.error()));
 
     expect(await catchApiError(apiFetch('/v1/things'))).toMatchObject({ code: 'UNAVAILABLE', status: 0 });
+  });
+
+  test('gives up on a request that hangs', async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((delayMs) => {
+      expect(delayMs).toBe(30_000);
+
+      return AbortSignal.abort(new DOMException('Too long', 'TimeoutError'));
+    });
+
+    try {
+      mswServer.use(http.get('/v1/devices', () => new Promise<never>(() => undefined)));
+
+      expect(await catchApiError(apiFetch('/v1/devices', { signal: new AbortController().signal }))).toMatchObject({
+        code: 'UNAVAILABLE',
+        status: 0,
+      });
+    } finally {
+      timeoutSpy.mockRestore();
+    }
   });
 
   test('passes a cancelled request through as an abort', async () => {

@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router';
 import { useLogout } from '../features/auth/useMe.ts';
+import { LiveBanner } from './LiveBanner.tsx';
 
 /** What every page behind the login shares. Pages join the navigation as they're built. */
 export function AppShell() {
@@ -33,6 +34,7 @@ export function AppShell() {
           Log out
         </button>
       </header>
+      <LiveBanner />
       <main>
         <Outlet />
       </main>

@@ -1,10 +1,17 @@
 import type { ErrorCode, ErrorEnvelope } from '@fav/shared';
 import { ERROR_STATUS } from '@fav/shared';
-import { HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
-/** The fake API. Each test adds the handlers it needs with `mswServer.use()`. */
-export const mswServer = setupServer();
+/**
+ * The fake API. Each test adds the handlers it needs with `mswServer.use()`. Only
+ * the ticket is always there, since every page wants a WebSocket.
+ */
+export const mswServer = setupServer(
+  http.post('/v1/ws-ticket', () =>
+    HttpResponse.json({ ticket: 'test-ticket', expiresAt: '2030-01-01T00:00:00.000Z' }),
+  ),
+);
 
 /** An error response shaped like the real API's. */
 export function errorResponse(

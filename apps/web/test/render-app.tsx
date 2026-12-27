@@ -10,11 +10,11 @@ export function renderApp(startPath = '/', { extraRoutes = [] }: { extraRoutes?:
 
   const memoryRouter = createMemoryRouter(createAppRoutes(extraRoutes), { initialEntries: [startPath] });
 
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={memoryRouter} />
     </QueryClientProvider>,
   );
 
-  return { memoryRouter, queryClient };
+  return { memoryRouter, queryClient, unmount };
 }
