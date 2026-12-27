@@ -510,11 +510,11 @@ flowchart LR
 - **Dependencies:** 2.5, 4.1, 4.2
 - **Expected outcome:**
   - `enqueueRemoveOps(tx, bookmarkIds)` → one `remove` per placement on each non-revoked device.
-  - `enqueueCreateOps(tx, bookmarkId, { parentNodeIdByDevice? })` → one `create` per non-revoked device.
+  - `enqueueCreateOps(tx, { id, url, title }, { parentNodeIdByDevice? })` → one `create` per non-revoked device.
   - `enqueueUpdateOps(tx, bookmarkId, title)` → one `update` per placement.
   - Ops only go to placements whose source allows the action (`canWrite`, 2.13), so read-only sources never get any.
   - `GET /v1/sync/ops?after=&limit=` returns the device's pending ops after the cursor, with `hasMore`.
-  - `POST /v1/sync/ops/ack` sets status and `acked_at`, only for the device's own ops (others are ignored and logged). An `applied` `create` ack with `nodeId` creates the placement right away.
+  - `POST /v1/sync/ops/ack` sets status and `acked_at`, only for the device's own ops (others are ignored and logged). An `applied` `create` ack with `nodeId` creates the placement right away. If the bookmark was deleted meanwhile, the new node gets a `remove` op. An acked `remove` or `update` updates the placement too.
 - **Verification criteria:** Tests: ops are returned in `id` order and the cursor pages correctly; device A can't ack device B's op (B's op stays pending); acking the same result twice is a no-op; an applied `create` ack creates exactly one placement.
 
 #### 4.4 Trash, restore, bulk delete, empty trash

@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
-import type { EventsResponse, SnapshotDoneResponse, SnapshotNode, SnapshotRequest, SyncEvent } from '@fav/shared';
+import type {
+  EventsResponse,
+  OpResult,
+  OpsResponse,
+  SnapshotDoneResponse,
+  SnapshotNode,
+  SnapshotRequest,
+  SyncEvent,
+} from '@fav/shared';
 import type { App } from '../../src/app.ts';
 import type { Clock } from '../../src/lib/clock.ts';
 import { newId } from '../../src/lib/ids.ts';
@@ -93,6 +101,30 @@ export function createSimDevice({ app, clock }: { app: App; clock: Clock }, { de
       type: 'removed',
       ...eventFields,
     }),
+
+    async pullOps(query: { after?: number; limit?: number } = {}): Promise<OpsResponse> {
+      const opsResponse = await app.inject({
+        method: 'GET',
+        url: '/v1/sync/ops',
+        query: Object.fromEntries(Object.entries(query).map(([name, value]) => [name, String(value)])),
+        headers: { authorization: `Bearer ${deviceToken}` },
+      });
+
+      assert.equal(opsResponse.statusCode, 200, opsResponse.body);
+
+      return opsResponse.json<OpsResponse>();
+    },
+
+    async ackOps(...opResults: OpResult[]) {
+      const ackResponse = await app.inject({
+        method: 'POST',
+        url: '/v1/sync/ops/ack',
+        headers: { authorization: `Bearer ${deviceToken}` },
+        payload: { results: opResults },
+      });
+
+      assert.equal(ackResponse.statusCode, 204, ackResponse.body);
+    },
 
     postEvents,
 
