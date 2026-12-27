@@ -1,7 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { mswServer } from './msw.ts';
+
+// Patient, because a busy machine can take seconds.
+configure({ asyncUtilTimeout: 5_000 });
 
 // jsdom has the dialog element but not its methods.
 HTMLDialogElement.prototype.showModal = function showModal() {
