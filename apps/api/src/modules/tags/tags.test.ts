@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import type { BookmarkDetail, ErrorEnvelope, Tag, TagList } from '@fav/shared';
+import type { BookmarkDetail, BookmarkPage, ErrorEnvelope, Tag, TagList } from '@fav/shared';
 import { buildTestApp } from '../../../test/helpers/app.ts';
 import { createBookmark, createSession, createTag, tagBookmark } from '../../../test/helpers/seed.ts';
 import { newId } from '../../lib/ids.ts';
@@ -212,4 +212,34 @@ test('changes at the same moment never leave more than three', async () => {
 
   assert.deepEqual(new Set(setResponses.map(({ statusCode }) => statusCode)), new Set([200]));
   assert.equal((await tagsOf(bookmarkId)).length, 3);
+});
+
+test('lists filter by any of several tags, by none, and together with words', async () => {
+  const [cssId, newsId] = [await createTag(db, 'css'), await createTag(db, 'news')];
+
+  const bookmarkIds = {
+    grid: await createBookmark(db, { title: 'Grid layout' }),
+    paper: await createBookmark(db, { title: 'Morning paper' }),
+    plain: await createBookmark(db, { title: 'Grid without tags' }),
+  };
+
+  await tagBookmark(db, bookmarkIds.grid, newsId);
+
+  await tagBookmark(db, bookmarkIds.grid, cssId);
+
+  await tagBookmark(db, bookmarkIds.paper, newsId);
+
+  const findTitles = async (queryString: string) => {
+    const { items } = (await call('GET', `/v1/bookmarks?${queryString}`)).json<BookmarkPage>();
+
+    return items.map(({ title, tags }) => [title, ...tags.map(({ name }) => name)].join(' ')).sort();
+  };
+
+  const [taggedGrid, taggedPaper] = ['Grid layout css news', 'Morning paper news'];
+
+  assert.deepEqual(await findTitles(`tag=${cssId}`), [taggedGrid]);
+  assert.deepEqual(await findTitles(`tag=${cssId}&tag=${newsId}`), [taggedGrid, taggedPaper]);
+  assert.deepEqual(await findTitles(`tag=${newsId}&q=grid`), [taggedGrid]);
+  assert.deepEqual(await findTitles('flag=untagged'), ['Grid without tags']);
+  assert.deepEqual(await findTitles(`tag=${newId()}`), []);
 });

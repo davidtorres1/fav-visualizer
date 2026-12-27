@@ -161,8 +161,17 @@ export function bookmarkSearchRepo(db: Db) {
           : db``
       }
       ${
-        // Not filtered by tag yet.
-        tagIds !== undefined ? db`and false` : db``
+        flag === 'untagged'
+          ? db`and not exists (select 1 from bookmark_tags bt where bt.bookmark_id = b.id)`
+          : db``
+      }
+      ${
+        tagIds === undefined
+          ? db``
+          : db`
+            and exists (
+              select 1 from bookmark_tags bt where bt.bookmark_id = b.id and bt.tag_id = any(${tagIds}::uuid[])
+            )`
       }`;
   }
 
