@@ -292,6 +292,53 @@ describe('changed', () => {
   });
 });
 
+describe('changed, for a node the server does not have', () => {
+  const place = { parentNodeId: '7', folderPath: ['Bookmarks bar'], dateAdded: '2020-05-01T08:00:00.000Z' };
+
+  test('adds the bookmark when its URL becomes one the tool manages', async () => {
+    const chrome = await pairSimDevice();
+
+    await chrome.sendEvents(
+      chrome.created({ nodeId: '1', url: 'javascript:void(0)' }),
+      chrome.changed({ nodeId: '1', url: 'https://x.com/a', title: 'Now a page', ...place }),
+      chrome.changed({ nodeId: '1', url: 'https://x.com/a', title: 'Renamed', ...place }),
+    );
+
+    assert.deepEqual(await readBookmarks(), [activeBookmark('https://x.com/a', 'Renamed')]);
+
+    const [storedPlacement] = await db`select external_id, parent_external_id, folder_path, date_added from placements`;
+
+    assert.deepEqual(
+      { ...storedPlacement },
+      {
+        externalId: '1',
+        parentExternalId: '7',
+        folderPath: ['Bookmarks bar'],
+        dateAdded: new Date('2020-05-01T08:00:00.000Z'),
+      },
+    );
+  });
+
+  test('ignores it when it does not say where the bookmark is', async () => {
+    const chrome = await pairSimDevice();
+
+    const syncResult = await chrome.sendEvents(chrome.changed({ nodeId: '1', url: 'https://x.com/a', title: 'A' }));
+
+    assert.deepEqual(syncResult, { accepted: 1, duplicates: 0 });
+    assert.deepEqual(await readBookmarks(), []);
+  });
+
+  test('renaming an older copy does not bring back a deleted bookmark', async () => {
+    const chrome = await pairSimDevice();
+
+    await createBookmark(db, { url: 'https://x.com/a', trashedAt: new Date('2024-01-01T00:00:00Z') });
+
+    await chrome.sendEvents(chrome.changed({ nodeId: '1', url: 'https://x.com/a', title: 'Renamed', ...place }));
+
+    assert.equal((await readBookmarks())[0]?.status, 'trashed');
+  });
+});
+
 test('moved updates the folder', async () => {
   const chrome = await pairSimDevice();
 

@@ -1,4 +1,5 @@
 import { setImmediate as nextMacrotask } from 'node:timers/promises';
+import { noteStorageCall } from '../idle-worker.ts';
 import { createFakeEvent } from './fake-event.ts';
 
 type StorageItems = Record<string, unknown>;
@@ -52,7 +53,7 @@ export function createFakeStorage() {
   const local = {
     /** By key, by list of keys, or with an object of defaults; everything without an argument. */
     async get(wantedKeys: string | string[] | StorageItems | null = null): Promise<StorageItems> {
-      await nextMacrotask();
+      await startCall();
 
       const defaults = typeof wantedKeys === 'object' && !Array.isArray(wantedKeys) ? wantedKeys : {};
 
@@ -74,7 +75,7 @@ export function createFakeStorage() {
         .map(([key, newValue]) => [key, toChromeJson(newValue)] as [string, string | undefined])
         .filter(([, newJson]) => newJson !== undefined);
 
-      await nextMacrotask();
+      await startCall();
 
       const allJsonByKey = Object.entries({
         ...Object.fromEntries(jsonByKey),
@@ -91,17 +92,17 @@ export function createFakeStorage() {
     },
 
     async remove(keys: string | string[]): Promise<void> {
-      await nextMacrotask();
+      await startCall();
 
       writeItems([keys].flat().map((key) => [key, undefined]));
     },
 
     setAccessLevel: async (): Promise<void> => {
-      await nextMacrotask();
+      await startCall();
     },
 
     async clear(): Promise<void> {
-      await nextMacrotask();
+      await startCall();
 
       writeItems([...jsonByKey.keys()].map((key) => [key, undefined]));
     },
@@ -111,6 +112,12 @@ export function createFakeStorage() {
     storageApi: { local, onChanged },
     removeAllListeners: onChanged.removeAllListeners,
   };
+}
+
+async function startCall() {
+  noteStorageCall();
+
+  await nextMacrotask();
 }
 
 /** Chrome's own JSON: `toJSON` is ignored, so a Date becomes `{}`, and a number JSON can't hold is left out. */

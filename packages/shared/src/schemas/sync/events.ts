@@ -32,6 +32,11 @@ export const ChangedEvent = Type.Object(
     type: Type.Literal('changed'),
     url: Type.Optional(BrowserUrl),
     title: Type.Optional(Title),
+    // Where it is, for a node the server doesn't have: one whose URL couldn't be
+    // synced until this change. Ignored for any other.
+    parentNodeId: Type.Optional(NodeId),
+    folderPath: Type.Optional(FolderPath),
+    dateAdded: Type.Optional(DateTime),
   },
   { additionalProperties: false },
 );

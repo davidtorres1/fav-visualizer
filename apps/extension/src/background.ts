@@ -5,6 +5,7 @@ import { connectBrowser, disconnectBrowser } from './pairing/connection.ts';
 import { createOutbox } from './storage/outbox.ts';
 import { requestSnapshot } from './storage/snapshot-request.ts';
 import { startAlarms } from './sync/alarms.ts';
+import { collectBookmarkEvents } from './sync/event-collector.ts';
 import { createSyncEngine } from './sync/sync-engine.ts';
 
 // Listeners go here, at the top level of `main`: Chrome restarts the worker for
@@ -17,7 +18,7 @@ export default defineBackground(() => {
 
   const connectAttempts = createConnectAttempts();
 
-  const syncEngine = createSyncEngine();
+  const syncEngine = createSyncEngine(outbox);
 
   const sendNewSnapshot = async () => {
     await requestSnapshot().catch((storageError: unknown) => {
@@ -39,6 +40,8 @@ export default defineBackground(() => {
     // The popup shows the connection without waiting for the first snapshot.
     void syncEngine.sync();
   });
+
+  collectBookmarkEvents({ outbox, onStored: () => void syncEngine.syncNewEvents() });
 
   startAlarms({ onSync: () => syncEngine.sync(), onDailySnapshot: sendNewSnapshot });
 

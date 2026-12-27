@@ -79,8 +79,15 @@ export function createSyncService({ db, clock, bookmarksService }: SyncServiceDe
           return;
         }
 
-        // About a node the server never heard of, or can't store. The next snapshot settles it.
+        // About a node the server never heard of, or can't store. The next snapshot
+        // settles it, unless the event says enough to add it.
         if (!knownPlacement) {
+          const createdEvent = syncEvent.type === 'changed' ? toCreatedEvent(syncEvent) : null;
+
+          if (createdEvent) {
+            await applyCreated(createdEvent, null);
+          }
+
           return;
         }
 
@@ -179,4 +186,21 @@ function isSameBookmark(leftUrl: string, rightUrl: string): boolean {
   const [leftResult, rightResult] = [normalizeUrl(leftUrl), normalizeUrl(rightUrl)];
 
   return leftResult.ok && rightResult.ok && leftResult.key === rightResult.key;
+}
+
+/** A change of a node the server doesn't have, as if it were new. Null if the event doesn't say where it is. */
+function toCreatedEvent(changedEvent: EventOfType<'changed'>): EventOfType<'created'> | null {
+  const { url, title, parentNodeId, folderPath, dateAdded, ...eventBase } = changedEvent;
+
+  if (
+    url === undefined ||
+    title === undefined ||
+    parentNodeId === undefined ||
+    folderPath === undefined ||
+    dateAdded === undefined
+  ) {
+    return null;
+  }
+
+  return { ...eventBase, type: 'created', url, title, parentNodeId, folderPath, dateAdded };
 }

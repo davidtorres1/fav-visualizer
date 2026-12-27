@@ -4,6 +4,7 @@ import { installFakeChrome, type FakeChrome } from '../../test/fake-chrome/index
 import { mockEventsApi, mockSnapshotApi } from '../../test/mock-api.ts';
 import { errorResponse } from '../../test/msw.ts';
 import { startWorker } from '../../test/start-worker.ts';
+import { waitUntil } from '../../test/wait-until.ts';
 import { storedPairing } from '../storage/pairing.ts';
 import { readOpenSnapshotRequest } from '../storage/snapshot-request.ts';
 import { storedSyncStatus } from '../storage/sync-state.ts';
@@ -33,12 +34,12 @@ async function addBookmarks(bookmarkCount: number) {
 const readStoredKeys = async () => Object.keys(await chrome.storage.local.get(null)).sort();
 
 const waitForSync = () =>
-  vi.waitFor(async () => {
+  waitUntil(async () => {
     expect((await storedSyncStatus.get()).lastSyncedAt).toBeDefined();
   });
 
 const waitForError = () =>
-  vi.waitFor(async () => {
+  waitUntil(async () => {
     expect((await storedSyncStatus.get()).lastError).toBeDefined();
   });
 
@@ -189,7 +190,7 @@ test('an import during a snapshot sends another one after it', async () => {
 
   fakeChrome.fireAlarm('daily-snapshot');
 
-  await vi.waitFor(() => {
+  await waitUntil(() => {
     expect(acceptedParts).toHaveLength(2);
   });
 
@@ -220,7 +221,7 @@ test('an import while a snapshot is still being built sends another one after it
 
   fakeChrome.fireAlarm('daily-snapshot');
 
-  await vi.waitFor(() => {
+  await waitUntil(() => {
     expect(acceptedParts.map(({ nodes }) => nodes.length)).toEqual([0, 1]);
   });
 });
@@ -262,7 +263,7 @@ test('bookmarks that kill the worker each time are reported, and sent once they 
 
     fakeChrome.fireAlarm(look === 1 ? 'daily-snapshot' : 'sync');
 
-    await vi.waitFor(() => {
+    await waitUntil(() => {
       expect(deepTree).toHaveBeenCalledTimes(look);
     });
 
@@ -295,7 +296,7 @@ test('a storage that fails only delays the snapshot', async () => {
   // Vitest fails on a rejection that nobody handles.
   fakeChrome.fireAlarm('daily-snapshot');
 
-  await vi.waitFor(() => {
+  await waitUntil(() => {
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('could not be asked for'), expect.anything());
   });
 
@@ -359,7 +360,7 @@ test('a browser that is not connected sends nothing', async () => {
   fakeChrome.fireAlarm('daily-snapshot');
   fakeChrome.fireAlarm('sync');
 
-  await vi.waitFor(async () => {
+  await waitUntil(async () => {
     expect(await readOpenSnapshotRequest()).not.toBeNull();
   });
 

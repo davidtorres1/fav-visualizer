@@ -146,14 +146,14 @@ Browsers are the two-way source. Read-only sources like X use the simpler flow i
 - **Browser → backend.**
   - On pairing, the extension sends a full **snapshot** in parts. It sends one again daily, and after `onImportEnded`, as a drift safety net.
   - Parts are staged in `sync_snapshot_nodes` until the last part arrives. The last part reconciles the staged nodes against the device's placements in one transaction, then deletes the staging rows.
-  - Between snapshots it sends **incremental events**: `created`, `changed`, `moved`, `removed`.
+  - Between snapshots it sends **incremental events**: `created`, `changed`, `moved`, `removed`. A `changed` for a node the server doesn't have adds it, as a `created` would.
   - Events carry a client-generated `eventId`. Duplicates are ignored, so resending is always safe.
 - **Backend → browser.** When the app changes something, it writes **ops** into a per-device queue (`sync_ops`, ordered by `id`). There are three kinds: `create` into the fav-visualizer folder, `remove` a node, and `update` a title. The extension pulls ops after its cursor, applies them and acks each one as `applied`, `skipped` or `failed`.
 - **Live push.** Over WebSocket, the server only sends a nudge that ops are waiting; data always moves through the pull endpoint. If the socket is down, a `chrome.alarms` poll (every 1 min) does the same pull.
 - **Echo guard.** When the extension applies a `create` op, Chrome fires `onCreated`. The extension marks that event with `originOpId`, so the backend links the new node to the op's bookmark instead of treating it as a new bookmark.
 - **Conflict rules:**
   1. **A delete from the app wins.** Once a bookmark is trashed, `changed` / `moved` events for its placements are ignored. Its `remove` ops are still delivered.
-  2. **Re-adding a URL restores it.** A source adding a trashed bookmark's URL again takes it out of the trash: a browser `created` event with `dateAdded > trashed_at`, or a post that a read-only source didn't have before. A bookmark trashed by rule 3 (`source_removed`) comes back for any `created` event, whatever its `dateAdded`, since nobody deleted it in the app. Changing a node's URL to a trashed bookmark's URL counts as adding it at `occurredAt`, or now when only a snapshot shows the change. When an older copy leaves the bookmark in the trash, its placement is still recorded and gets a `remove` op, so the delete reaches that browser too.
+  2. **Re-adding a URL restores it.** A source adding a trashed bookmark's URL again takes it out of the trash: a browser `created` event with `dateAdded > trashed_at`, or a post that a read-only source didn't have before. A bookmark trashed by rule 3 (`source_removed`) comes back for any `created` event, whatever its `dateAdded`, since nobody deleted it in the app. Changing a node's URL to a trashed bookmark's URL counts as adding it at `occurredAt`, or now when only a snapshot shows the change. The exception is a node the server didn't have, because its old URL couldn't be synced: that counts from its `dateAdded`, since the event may be a mere rename. When an older copy leaves the bookmark in the trash, its placement is still recorded and gets a `remove` op, so the delete reaches that browser too.
   3. **Deleting in a source** removes only that placement. If no placement is left in any source, the bookmark goes to the trash (`trash_reason = source_removed`), so it's still recoverable for 30 days.
   4. **Other conflicts** (a title edited in both places) go to the newest change: the event's `occurredAt` vs. the bookmark's `title_updated_at`, the time of its last title edit in the app or in any browser. A separate column is used because `updated_at` also changes on trash, low value and tagging, which must not win a title conflict.
   5. **A `remove` op for a node that no longer exists** is acked `skipped` and counts as success.
@@ -624,7 +624,7 @@ Layers, outside in:
 - **On WebSocket disconnect**, a banner says live updates are paused. It reconnects with backoff and refetches active queries after reconnecting.
 
 ### Extension
-- **Failed outbox flushes** stay in the `chrome.storage.local` outbox and are retried on the next alarm. Events are never dropped.
+- **Failed outbox flushes** stay in the `chrome.storage.local` outbox and are retried on the next alarm. Events are never dropped, except a batch the server refuses as invalid: a snapshot replaces it.
 - **Op application errors** are acked `failed` with a reason, and the next op continues. The backend shows failed ops on the Devices page.
 - **`DEVICE_REVOKED` / `401`** stops sync, clears the token and shows a re-pair prompt in the popup.
 - **X reader runs** that stop early are reported as incomplete in the popup, and never remove anything on the server. A run that recognizes no posts says the X page format wasn't recognized, which means the parser needs an update.

@@ -76,6 +76,11 @@ export async function uploadSnapshot(): Promise<boolean> {
   return true;
 }
 
+/** Whether some parts may have been sent already, but not all. */
+export async function isSnapshotUnfinished(): Promise<boolean> {
+  return (await storedProgress.get()) !== null;
+}
+
 /** Forgets everything about snapshots of this pairing. */
 export async function forgetSnapshotProgress(): Promise<void> {
   await Promise.all([forgetSnapshot(), storedUnfinishedLooks.clear()]);

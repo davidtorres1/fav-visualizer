@@ -4,6 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { installFakeChrome, type FakeChrome } from '../../test/fake-chrome/index.ts';
 import { mockEventsApi, mockSnapshotApi } from '../../test/mock-api.ts';
 import { API_ORIGIN, errorResponse, mswServer } from '../../test/msw.ts';
+import { waitUntil } from '../../test/wait-until.ts';
 import background from '../background.ts';
 import { askWorker } from '../messages.ts';
 import { storedOpCursor } from '../storage/op-cursor.ts';
@@ -57,7 +58,7 @@ test('a valid code stores the token, sends a snapshot and forgets the previous p
   expect(await storedOpCursor.get()).toBe(0);
   expect(await createOutbox().readOldest(10)).toEqual([]);
 
-  await vi.waitFor(async () => {
+  await waitUntil(async () => {
     expect((await storedSyncStatus.get()).lastSyncedAt).toBeDefined();
   });
 
@@ -135,7 +136,7 @@ test('pairing again during an upload waits for it, and starts the new device wit
 
   fakeChrome.fireAlarm('daily-snapshot');
 
-  await vi.waitFor(() => {
+  await waitUntil(() => {
     expect(sentParts).toEqual([
       { token: 'Bearer old', part: 1 },
       { token: 'Bearer old', part: 2 },
@@ -145,6 +146,11 @@ test('pairing again during an upload waits for it, and starts the new device wit
   });
 
   expect(await pairAgain).toEqual({ ok: true });
+
+  // Or this worker would go on into the next test.
+  await waitUntil(async () => {
+    expect((await storedSyncStatus.get()).lastSyncedAt).toBeDefined();
+  });
 });
 
 test('disconnecting during an upload leaves nothing behind', async () => {
@@ -174,7 +180,7 @@ test('disconnecting during an upload leaves nothing behind', async () => {
 
   fakeChrome.fireAlarm('daily-snapshot');
 
-  await vi.waitFor(() => {
+  await waitUntil(() => {
     expect(disconnection).toBeDefined();
   });
 
