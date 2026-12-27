@@ -1,8 +1,8 @@
 ---
 Status: Draft
-Version: 0.4
-Last updated: 2026-12-23
-Based on: "[SPEC.md](./SPEC.md) v0.4, [TECHNICAL-DESIGN.md](./TECHNICAL-DESIGN.md) v0.8"
+Version: 0.5
+Last updated: 2026-12-26
+Based on: "[SPEC.md](./SPEC.md) v0.4, [TECHNICAL-DESIGN.md](./TECHNICAL-DESIGN.md) v0.9"
 ---
 
 # fav-visualizer — Implementation plan
@@ -412,14 +412,14 @@ flowchart LR
 - **Objective:** Walk `chrome.bookmarks.getTree()`, build nodes with folder paths, upload in parts.
 - **Files affected:** `apps/extension/src/sync/snapshot.ts`, `apps/extension/src/background.ts` (triggers), tests.
 - **Dependencies:** 2.6, 2.9
-- **Expected outcome:** Only URL nodes are sent, with `folderPath` as the folder names from the root. Parts of ≤ 2,000 nodes share one `snapshotId`. Triggers: after pairing, a daily `chrome.alarms` alarm, and `onImportEnded`. While a snapshot runs, incremental events are paused (stay in the outbox).
-- **Verification criteria:** Tests on the fake tree: nested folders give the right `folderPath`; 4,500 nodes → 3 parts with one `snapshotId`; a failed part retries from that part on the next alarm.
+- **Expected outcome:** Only URL nodes are sent, with `folderPath` as the folder names from the root. Parts of ≤ 2,000 nodes share one `snapshotId`. Triggers: after pairing, a daily `chrome.alarms` alarm, and `onImportEnded`. While a snapshot runs, incremental events are paused (stay in the outbox). Every node is first fitted to the shared schema's limits, since one oversized value gets its whole part refused: bookmarks with a URL over 4,096 characters are left out, longer titles and folder names are cut, and dates outside years 1–9999 are clamped.
+- **Verification criteria:** Tests on the fake tree: nested folders give the right `folderPath`; 4,500 nodes → 3 parts with one `snapshotId`; a bookmark with a 5,000-character URL is left out and the rest is sent; a failed part retries from that part on the next alarm.
 
 #### 2.12 Extension event collector and outbox
 - **Objective:** Turn bookmark events into sync events, persist them and flush them.
 - **Files affected:** `apps/extension/src/sync/{event-collector.ts,outbox.ts}`, `apps/extension/src/background.ts`, tests.
 - **Dependencies:** 2.5, 2.9
-- **Expected outcome:** Each Chrome event becomes a `SyncEvent` with a fresh `eventId` and `occurredAt`, written to the outbox before anything is sent. Removing a folder becomes one `removed` event per URL inside it (from the `removeInfo.node` subtree); moving a folder becomes one `moved` event per URL with the new `folderPath`. The outbox flushes in batches of ≤ 500 right away and on each alarm, and drops events only after a `2xx`.
+- **Expected outcome:** Each Chrome event becomes a `SyncEvent` with a fresh `eventId` and `occurredAt`, written to the outbox before anything is sent. Removing a folder becomes one `removed` event per URL inside it (from the `removeInfo.node` subtree); moving a folder becomes one `moved` event per URL with the new `folderPath`. The outbox flushes in batches of ≤ 500 right away and on each alarm, and drops events only after a `2xx`. Events are fitted to the schema's limits the same way as snapshot nodes (2.11), and absent fields are left out, never `null`.
 - **Verification criteria:** Tests: removing a folder with 3 bookmarks → 3 `removed` events; a flush that fails keeps the events, and they're sent once on the next alarm; events survive a simulated service-worker restart; batches never exceed 500.
 
 #### 2.13 Source registry
