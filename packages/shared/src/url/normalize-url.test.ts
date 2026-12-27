@@ -77,6 +77,22 @@ const expectedKeys: [rawUrl: string, expectedKey: string][] = [
   ['https://example.com/a/./b/../c', 'example.com/a/c'],
   ['https://user:pass@example.com/a', 'example.com/a'],
   ['  https://example.com/a \n', 'example.com/a'],
+  // posts on X
+  ['https://twitter.com/jack/status/20', 'x.com/i/status/20'],
+  ['https://x.com/jack/status/20?s=20', 'x.com/i/status/20'],
+  ['https://mobile.twitter.com/someone/status/20/photo/1', 'x.com/i/status/20'],
+  ['http://www.twitter.com/jack/status/20/video/2/?t=abc&s=09#top', 'x.com/i/status/20'],
+  ['https://www.x.com/i/status/20', 'x.com/i/status/20'],
+  ['https://twitter.com/i/web/status/20', 'x.com/i/status/20'],
+  // other pages of X, and look-alikes
+  ['https://x.com/jack', 'x.com/jack'],
+  ['https://twitter.com/jack', 'twitter.com/jack'],
+  ['https://x.com/search?q=cats&src=typed_query', 'x.com/search?q=cats&src=typed_query'],
+  ['https://x.com/jack/status/20/likes', 'x.com/jack/status/20/likes'],
+  ['https://x.com/jack/status/abc', 'x.com/jack/status/abc'],
+  ['https://example.com/jack/status/20', 'example.com/jack/status/20'],
+  ['https://notx.com/jack/status/20', 'notx.com/jack/status/20'],
+  ['https://x.com:8443/jack/status/20', 'x.com:8443/jack/status/20'],
 ];
 
 const expectedFailures: [rawUrl: string, expectedReason: NormalizeUrlFailure][] = [

@@ -30,6 +30,11 @@ const trackingParamPrefixes = TRACKING_PARAMS.filter((trackingParam) => tracking
   (trackingParam) => trackingParam.slice(0, -1),
 );
 
+const X_HOSTS = new Set(['x.com', 'twitter.com', 'mobile.twitter.com', 'mobile.x.com']);
+
+/** A post under any handle, or one of its photos or videos. `/i/web/status/…` is what X's own embeds link to. */
+const X_POST_PATH = /^\/(?:i\/web|\w+)\/status\/(\d+)(?:\/(?:photo|video)\/\d+)?$/i;
+
 export type NormalizeUrlFailure = 'invalid' | 'unsupported_scheme';
 
 export type NormalizeUrlResult = { ok: true; key: string } | { ok: false; reason: NormalizeUrlFailure };
@@ -42,7 +47,8 @@ export type NormalizeUrlResult = { ok: true; key: string } | { ok: false; reason
  * - user info, default port, `#fragment` and trailing slashes dropped;
  * - percent-escapes uppercased, and escaped unreserved characters decoded;
  * - tracking params (`TRACKING_PARAMS`) and empty params dropped, the rest sorted
- *   by name. Repeated names keep their relative order.
+ *   by name. Repeated names keep their relative order;
+ * - every URL of a post on X becomes `x.com/i/status/<id>`.
  */
 export function normalizeUrl(rawUrl: string): NormalizeUrlResult {
   const parsedUrl = URL.parse(rawUrl.trim());
@@ -66,6 +72,13 @@ export function normalizeUrl(rawUrl: string): NormalizeUrlResult {
   }
 
   const normalizedPath = normalizeEscapes(parsedUrl.pathname).replace(/\/+$/, '');
+
+  const xPostId = X_HOSTS.has(normalizedHost) ? X_POST_PATH.exec(normalizedPath)?.[1] : undefined;
+
+  if (xPostId !== undefined) {
+    return { ok: true, key: `x.com/i/status/${xPostId}` };
+  }
+
   const normalizedQuery = normalizeQuery(parsedUrl.search.slice(1));
 
   return { ok: true, key: normalizedHost + normalizedPath + (normalizedQuery ? `?${normalizedQuery}` : '') };
