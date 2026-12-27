@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import {
   BookmarkDetail,
   BookmarkPage,
+  type BookmarkSummary,
   FolderTrees,
   Placement,
   type ErrorEnvelope,
@@ -192,6 +193,64 @@ describe('GET /v1/bookmarks/:id', () => {
     );
     assert.deepEqual(bookmarkDetail.tagging, { status: 'pending' });
     assert.equal(bookmarkDetail.sourceIds.length, 2);
+  });
+
+  test('has what its page says, also in the list, once that was fetched', async () => {
+    const [fullId, bareId] = [await createBookmark(db, { title: 'Full page' }), await createBookmark(db, { title: 'Bare page' })];
+
+    const pageTags = {
+      faviconUrl: 'https://ops.example/icon.png',
+      imageUrl: 'https://ops.example/preview.png',
+      description: 'All about clusters',
+    };
+
+    const fetchedAt = '2026-02-01T00:00:00.000Z';
+
+    await db`
+      insert into page_content (
+        bookmark_id, origin, fetched_at, title, favicon_url, image_url, description, excerpt, content_hash
+      )
+      values (
+        ${fullId}, 'fetch', ${fetchedAt}, 'Another title', ${pageTags.faviconUrl}, ${pageTags.imageUrl},
+        ${pageTags.description}, 'Long text', sha256('Long text')
+      )`;
+
+    await db`
+      insert into page_content (bookmark_id, origin, fetched_at, fetch_error, blocked)
+      values (${bareId}, 'fetch', ${fetchedAt}, 'No answer', true)`;
+
+    const fullDetail = (await callAsWeb(`/v1/bookmarks/${fullId}`)).json<BookmarkDetail>();
+
+    const bareDetail = (await callAsWeb(`/v1/bookmarks/${bareId}`)).json<BookmarkDetail>();
+
+    const { items: listedBookmarks } = (await callAsWeb('/v1/bookmarks?q=page&sort=title')).json<BookmarkPage>();
+
+    assert.deepEqual([...Value.Errors(BookmarkDetail, fullDetail)], []);
+    assert.deepEqual([...Value.Errors(BookmarkDetail, bareDetail)], []);
+    assert.deepEqual(fullDetail.content, { fetchedAt, excerpt: 'Long text', blocked: false });
+    assert.deepEqual(bareDetail.content, { fetchedAt, blocked: true, fetchError: 'No answer' });
+
+    const readTags = ({ title, faviconUrl, imageUrl, description }: BookmarkSummary) => ({
+      title,
+      faviconUrl,
+      imageUrl,
+      description,
+    });
+
+    assert.deepEqual(readTags(fullDetail), { title: 'Full page', ...pageTags });
+    assert.deepEqual(listedBookmarks.map(readTags), [
+      { title: 'Bare page', faviconUrl: undefined, imageUrl: undefined, description: undefined },
+      { title: 'Full page', ...pageTags },
+    ]);
+
+    const withoutContent = (await callAsWeb(`/v1/bookmarks/${guideId}`)).json<BookmarkDetail>();
+
+    assert.deepEqual(
+      ['content', 'faviconUrl', 'imageUrl', 'description'].filter((fieldName) => fieldName in withoutContent),
+      [],
+    );
+
+    await db`delete from bookmarks where id in (${fullId}, ${bareId})`;
   });
 
   test('has the low-value mark and why tagging failed', async () => {

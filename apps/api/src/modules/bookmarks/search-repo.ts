@@ -28,6 +28,9 @@ export interface BookmarkListRow {
   status: 'active' | 'trashed';
   lowValueAt: Date | null;
   createdAt: Date;
+  faviconUrl: string | null;
+  imageUrl: string | null;
+  description: string | null;
   sourceIds: string[];
 }
 
@@ -69,9 +72,11 @@ export function bookmarkSearchRepo(db: Db) {
           order by ${orders[sort]}
           limit ${limit + 1}
         )
-        select id, url, title, domain, status, low_value_at, created_at, sort_key,
+        select page.id, page.url, page.title, page.domain, page.status, page.low_value_at, page.created_at, page.sort_key,
+               c.favicon_url, c.image_url, c.description,
                array(select distinct p.source_id from placements p where p.bookmark_id = page.id order by 1) as source_ids
         from page
+        left join page_content c on c.bookmark_id = page.id
         order by ${orders[sort]}`;
 
       const bookmarkRows = foundRows.slice(0, limit);

@@ -68,7 +68,8 @@ export const BookmarkDetail = Type.Object(
       Type.Object(
         {
           fetchedAt: DateTime,
-          excerpt: Type.String(),
+          /** Absent when there's no text to read, as in a PDF. */
+          excerpt: Type.Optional(Type.String()),
           blocked: Type.Boolean(),
           fetchError: Type.Optional(Type.String()),
         },

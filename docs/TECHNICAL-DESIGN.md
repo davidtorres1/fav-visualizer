@@ -437,7 +437,7 @@ BookmarkSummary = { id, url, title, domain, faviconUrl?, imageUrl?, description?
                     tags: { id, name, source }[], status, lowValue: boolean,
                     health?: { flaggedReason, since }, sourceIds: string[], createdAt }
 BookmarkDetail  = BookmarkSummary & { placements: Placement[],
-                    content?: { fetchedAt, excerpt, blocked, fetchError? },
+                    content?: { fetchedAt, excerpt?, blocked, fetchError? },
                     linkHealth?: { lastOutcome, lastCheckedAt, consecutiveFailures, nextCheckAt },
                     tagging: { status, error?, taggedAt? } }
 Placement       = { sourceId, sourceName, kind: 'browser', nodeId, folderPath, url, title }

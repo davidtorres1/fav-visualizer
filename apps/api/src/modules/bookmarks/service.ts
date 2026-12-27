@@ -125,7 +125,7 @@ export function createBookmarksService({ db, clock, notifier, opsService, fetchS
       throw bookmarkNotFound();
     }
 
-    const { taggingStatus, taggingError, taggedAt } = detailRow;
+    const { taggingStatus, taggingError, taggedAt, fetchedAt, excerpt, blocked, fetchError } = detailRow;
 
     return {
       ...toSummary({ ...detailRow, sourceIds: [...new Set(placementRows.map(({ sourceId }) => sourceId))] }),
@@ -134,6 +134,16 @@ export function createBookmarksService({ db, clock, notifier, opsService, fetchS
         kind: 'browser',
         nodeId: externalId,
       })),
+      ...(fetchedAt === null
+        ? {}
+        : {
+            content: {
+              fetchedAt: fetchedAt.toISOString(),
+              ...(excerpt === null ? {} : { excerpt }),
+              blocked: blocked === true,
+              ...(fetchError === null ? {} : { fetchError }),
+            },
+          }),
       tagging: {
         status: taggingStatus,
         ...(taggingError === null ? {} : { error: taggingError }),
@@ -355,12 +365,18 @@ function chooseSort(wantedSort: BookmarkSort | undefined, { hasWords }: { hasWor
   return wantedSort === undefined || wantedSort === 'relevance' ? 'created' : wantedSort;
 }
 
-function toSummary({ id, url, title, domain, status, lowValueAt, createdAt, sourceIds }: BookmarkListRow): BookmarkSummary {
+function toSummary(bookmarkRow: BookmarkListRow): BookmarkSummary {
+  const { id, url, title, domain, faviconUrl, imageUrl, description, status, lowValueAt, createdAt, sourceIds } =
+    bookmarkRow;
+
   return {
     id,
     url,
     title,
     domain,
+    ...(faviconUrl === null ? {} : { faviconUrl }),
+    ...(imageUrl === null ? {} : { imageUrl }),
+    ...(description === null ? {} : { description }),
     // Filled in from M6 on.
     tags: [],
     status,

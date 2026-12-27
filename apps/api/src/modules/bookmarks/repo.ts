@@ -20,6 +20,14 @@ export interface BookmarkDetailRow {
   taggingStatus: 'pending' | 'done' | 'failed';
   taggingError: string | null;
   taggedAt: Date | null;
+  faviconUrl: string | null;
+  imageUrl: string | null;
+  description: string | null;
+  /** Null until its page was fetched, or its source sent the content. */
+  fetchedAt: Date | null;
+  excerpt: string | null;
+  blocked: boolean | null;
+  fetchError: string | null;
 }
 
 export interface BookmarkPlacementRow {
@@ -53,9 +61,12 @@ export function bookmarksRepo(db: Db) {
 
     async findDetail(bookmarkId: string): Promise<BookmarkDetailRow | null> {
       const [detailRow] = await db<BookmarkDetailRow[]>`
-        select id, url, title, domain, status, low_value_at, created_at, tagging_status, tagging_error, tagged_at
-        from bookmarks
-        where id = ${bookmarkId}`;
+        select b.id, b.url, b.title, b.domain, b.status, b.low_value_at, b.created_at,
+               b.tagging_status, b.tagging_error, b.tagged_at,
+               c.favicon_url, c.image_url, c.description, c.fetched_at, c.excerpt, c.blocked, c.fetch_error
+        from bookmarks b
+        left join page_content c on c.bookmark_id = b.id
+        where b.id = ${bookmarkId}`;
 
       return detailRow ?? null;
     },
