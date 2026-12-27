@@ -278,7 +278,7 @@ sync_snapshot_nodes                  -- staging for multi-part snapshots, cleare
   PRIMARY KEY (device_id, snapshot_id, node_id)
 
 ws_tickets                           -- single-use WebSocket tickets, pruned daily
-  ticket_hash (pk), device_id (nullable: null for web sessions),
+  ticket_hash (pk), device_id (FK cascade) or session_hash (FK cascade): one of them,
   expires_at, used_at (nullable)
 
 sync_events                          -- idempotency log, pruned after 30 days
@@ -286,8 +286,8 @@ sync_events                          -- idempotency log, pruned after 30 days
   PRIMARY KEY (device_id, event_id)
 
 sync_ops
-  id bigserial (pk, also the device's cursor), device_id (FK cascade),
-  type ('create'|'remove'|'update'), bookmark_id (nullable), payload jsonb,
+  id bigint identity (pk, also the device's cursor), device_id (FK cascade),
+  type ('create'|'remove'|'update'), bookmark_id (no FK: a `remove` outlives an emptied trash), payload jsonb,
   status ('pending'|'applied'|'skipped'|'failed'), error, created_at, acked_at
   INDEX (device_id, id) WHERE status = 'pending'
 
