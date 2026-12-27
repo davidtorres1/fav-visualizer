@@ -1,4 +1,4 @@
-import type { ServerMessage, WsTicketResponse } from '@fav/shared';
+import type { ServerMessage, TaggingStatus, WsTicketResponse } from '@fav/shared';
 import { keepLiveSocket } from '@fav/shared/live-socket';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { ApiError } from './api-error.ts';
@@ -44,11 +44,16 @@ export function startLiveUpdates({ queryClient, onLiveChange, onUnauthenticated 
         queryKeys.bookmarks,
         queryKeys.folders,
         queryKeys.tags,
+        queryKeys.taggingStatus,
         queryKeys.devices,
         queryKeys.cleanup,
       ]);
     },
     onMessage: (serverMessage) => {
+      if (serverMessage.type === 'tagging_progress') {
+        showProgress(queryClient, serverMessage);
+      }
+
       refresher.refresh(listAffectedKeys(serverMessage));
     },
     onLost: () => {
@@ -77,6 +82,14 @@ export function startLiveUpdates({ queryClient, onLiveChange, onUnauthenticated 
 
     refresher.stop();
   };
+}
+
+/** What the message says is all that changed, so there's nothing to load. */
+function showProgress(queryClient: QueryClient, { pending, done }: { pending: number; done: number }) {
+  queryClient.setQueryData<TaggingStatus>(
+    queryKeys.taggingStatus,
+    (taggingStatus) => taggingStatus && { ...taggingStatus, pending, done, running: pending > 0 },
+  );
 }
 
 /** Partial keys: each stands for every query that starts with it. */

@@ -2,6 +2,7 @@ import type { BookmarkSummary } from '@fav/shared';
 import type { KeyboardEvent, RefObject } from 'react';
 import { HealthBadge } from '../../components/HealthBadge.tsx';
 import { SiteIcon } from '../../components/SiteIcon.tsx';
+import { TagLinks } from '../tags/TagLinks.tsx';
 
 export interface BookmarkListProps {
   listRef: RefObject<HTMLUListElement | null>;
@@ -11,6 +12,7 @@ export interface BookmarkListProps {
   /** The up arrow on the first row goes back to the search box. */
   onLeaveTop: () => void;
   onSelectDomain: (domain: string) => void;
+  onSelectTag: (tagId: string) => void;
   onOpenDetails: (bookmarkId: string) => void;
   /** Null when these rows can't be selected. */
   selection: RowSelection | null;
@@ -28,6 +30,7 @@ export function BookmarkList({
   sourceNames,
   onLeaveTop,
   onSelectDomain,
+  onSelectTag,
   onOpenDetails,
   selection,
 }: BookmarkListProps) {
@@ -65,6 +68,7 @@ export function BookmarkList({
           bookmark={bookmark}
           sourceNames={sourceNames}
           onSelectDomain={onSelectDomain}
+          onSelectTag={onSelectTag}
           onOpenDetails={onOpenDetails}
           selection={selection}
         />
@@ -77,12 +81,13 @@ interface BookmarkRowProps {
   bookmark: BookmarkSummary;
   sourceNames: Map<string, string> | undefined;
   onSelectDomain: (domain: string) => void;
+  onSelectTag: (tagId: string) => void;
   onOpenDetails: (bookmarkId: string) => void;
   selection: RowSelection | null;
 }
 
-function BookmarkRow({ bookmark, sourceNames, onSelectDomain, onOpenDetails, selection }: BookmarkRowProps) {
-  const { id, url, title, domain, sourceIds } = bookmark;
+function BookmarkRow({ bookmark, sourceNames, onSelectDomain, onSelectTag, onOpenDetails, selection }: BookmarkRowProps) {
+  const { id, url, title, domain, tags, sourceIds } = bookmark;
 
   const browserNames = sourceIds.flatMap((sourceId) => sourceNames?.get(sourceId) ?? []);
 
@@ -115,6 +120,7 @@ function BookmarkRow({ bookmark, sourceNames, onSelectDomain, onOpenDetails, sel
           >
             {domain}
           </button>
+          <TagLinks tags={tags} onSelectTag={onSelectTag} />
           <HealthBadge bookmark={bookmark} />
           {browserNames.length > 0 && <span className="bookmark-sources">{browserNames.join(', ')}</span>}
         </p>

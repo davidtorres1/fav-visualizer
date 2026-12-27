@@ -9,6 +9,10 @@ export interface SearchFilters {
   sourceId: string | null;
   /** Folder names from the root down, one `folder=` each. */
   folder: string[] | null;
+  /** Any of them is enough. */
+  tagIds: string[];
+  /** Only bookmarks without a tag. */
+  isUntagged: boolean;
   status: 'active' | 'trashed';
 }
 
@@ -53,6 +57,8 @@ export function useSearchFilters() {
         setOrDelete(urlParams, 'domain', newFilters.domain === null ? [] : [newFilters.domain]);
         setOrDelete(urlParams, 'sourceId', newFilters.sourceId === null ? [] : [newFilters.sourceId]);
         setOrDelete(urlParams, 'folder', newFilters.folder ?? []);
+        setOrDelete(urlParams, 'tag', newFilters.tagIds);
+        setOrDelete(urlParams, 'flag', newFilters.isUntagged ? ['untagged'] : []);
         setOrDelete(urlParams, 'status', newFilters.status === 'active' ? [] : [newFilters.status]);
       });
     },
@@ -70,6 +76,8 @@ function readFilters(searchParams: URLSearchParams): SearchFilters {
     domain: searchParams.get('domain') || null,
     sourceId: searchParams.get('sourceId')?.toLowerCase() || null,
     folder: folder.length > 0 ? folder : null,
+    tagIds: [...new Set(searchParams.getAll('tag').map((tagId) => tagId.toLowerCase()))].filter(Boolean),
+    isUntagged: searchParams.get('flag') === 'untagged',
     status: searchParams.get('status') === 'trashed' ? 'trashed' : 'active',
   };
 }

@@ -3,12 +3,14 @@ import '../../styles/devices.css';
 import '../../styles/tags.css';
 import type { Tag } from '@fav/shared';
 import { useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useFocusRescue } from '../../lib/use-focus-rescue.ts';
 import { describeBookmarks } from '../bookmark/use-trash-actions.ts';
 import { useAllowTag, useTags } from './api.ts';
 import { DeleteTagDialog } from './DeleteTagDialog.tsx';
 import { MergeTagDialog } from './MergeTagDialog.tsx';
 import { RenameTagDialog } from './RenameTagDialog.tsx';
+import { TaggingProgress } from './TaggingProgress.tsx';
 
 /** The vocabulary that the AI chooses from, and that the user keeps in order. */
 export function TagsPage() {
@@ -50,6 +52,7 @@ export function TagsPage() {
           />
         )}
       </header>
+      <TaggingProgress />
       {!allTags && !error && (
         <p role="status" className="appears-late">
           Loading your tags…
@@ -100,14 +103,14 @@ function TagRow({ tag, otherTags }: { tag: Tag; otherTags: Tag[] }) {
     setOpenDialog(null);
   };
 
-  const { name, count, aliases } = tag;
+  const { id, name, count, aliases } = tag;
 
   return (
     <li className="device-row">
       <div className="device-text">
         <h2 className="device-name">{name}</h2>
         <p className="device-detail">
-          {describeBookmarks(count)}
+          {count === 0 ? describeBookmarks(0) : <Link to={`/?tag=${id}`}>{describeBookmarks(count)}</Link>}
           {aliases.length > 0 && ` · also ${aliases.join(', ')}`}
         </p>
       </div>

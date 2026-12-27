@@ -122,7 +122,8 @@ test('lists the tags with their use and other names, the most used first', async
   const tagList = await screen.findByRole('list', { name: 'Tags' });
 
   expect(within(tagList).getAllByRole('heading').map(({ textContent }) => textContent)).toEqual(['css', 'javascript', 'js']);
-  expect(within(tagList).getByText('2 bookmarks · also ecmascript')).toBeInTheDocument();
+  expect(tagList).toHaveTextContent('2 bookmarks · also ecmascript');
+  expect(within(tagList).getByRole('link', { name: '2 bookmarks' })).toHaveAttribute('href', `/?tag=${tagId(2)}`);
 
   await userEvent.type(screen.getByRole('searchbox', { name: 'Find a tag' }), 'ecma');
 

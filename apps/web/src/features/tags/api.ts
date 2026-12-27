@@ -1,9 +1,16 @@
-import type { BookmarkDetail, BookmarkPage, Tag, TagList } from '@fav/shared';
+import type { BookmarkDetail, BookmarkPage, RetagResponse, Tag, TaggingStatus, TagList } from '@fav/shared';
 import { useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../../api/client.ts';
 import { queryKeys } from '../../api/query-keys.ts';
 import { useShowToast } from '../../components/Toasts.tsx';
 import { useIsFormOpen } from '../../lib/use-is-form-open.ts';
+import { describeBookmarks } from '../bookmark/use-trash-actions.ts';
+
+/** The most that `POST /v1/bookmarks/retag` takes. */
+const MAX_IDS_PER_REQUEST = 500;
+
+/** The server says when there's progress. This is to notice when there's none anymore. */
+const STALLED_CHECK_MS = 60_000;
 
 /** The whole vocabulary, the blocked ones too. */
 export function useTags() {
@@ -11,6 +18,49 @@ export function useTags() {
     queryKey: queryKeys.tags,
     queryFn: ({ signal }) => apiFetch<TagList>('/v1/tags', { signal }),
     select: ({ items }) => items,
+  });
+}
+
+export function useTaggingStatus() {
+  return useQuery({
+    queryKey: queryKeys.taggingStatus,
+    queryFn: ({ signal }) => apiFetch<TaggingStatus>('/v1/tagging/status', { signal }),
+    refetchInterval: ({ state }) => (state.data?.running ? STALLED_CHECK_MS : false),
+  });
+}
+
+/** Has the AI choose tags again. The user's own stay. */
+export function useRetagBookmarks() {
+  const queryClient = useQueryClient();
+
+  const showToast = useShowToast();
+
+  return useMutation({
+    mutationFn: async (bookmarkIds: string[]) => {
+      let queuedCount = 0;
+
+      for (let batchStart = 0; batchStart < bookmarkIds.length; batchStart += MAX_IDS_PER_REQUEST) {
+        const { queued } = await apiFetch<RetagResponse>('/v1/bookmarks/retag', {
+          method: 'POST',
+          body: { ids: bookmarkIds.slice(batchStart, batchStart + MAX_IDS_PER_REQUEST) },
+        });
+
+        queuedCount += queued;
+      }
+
+      return queuedCount;
+    },
+    onSuccess: (queuedCount) => {
+      showToast({ text: `The AI will choose new tags for ${describeBookmarks(queuedCount)}.` });
+    },
+    onError: (retagError) => {
+      showToast({ text: `Couldn’t re-tag everything. ${retagError.message}`, isProblem: true });
+    },
+    onSettled: () => {
+      refreshTags(queryClient);
+
+      void queryClient.invalidateQueries({ queryKey: queryKeys.taggingStatus });
+    },
   });
 }
 

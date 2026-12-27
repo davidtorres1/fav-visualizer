@@ -9,7 +9,7 @@ import { bookmarkListKey, useBookmarks } from './api.ts';
 import type { SearchFilters } from './search-filters.ts';
 import { useLoadMore } from './use-load-more.ts';
 
-const ALL_BOOKMARKS: SearchFilters = { q: '', domain: null, sourceId: null, folder: null, status: 'active' };
+const ALL_BOOKMARKS: SearchFilters = { q: '', domain: null, sourceId: null, folder: null, tagIds: [], isUntagged: false, status: 'active' };
 
 test('loads one more page after a refresh that started in the same moment, however often it is asked', async () => {
   const requestedCursors: (string | null)[] = [];

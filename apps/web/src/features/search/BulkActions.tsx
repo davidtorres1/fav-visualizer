@@ -1,5 +1,6 @@
 import { ignoreRestOfDoubleClick } from '../../lib/ignore-double-click.ts';
 import { useDeleteBookmarks } from '../bookmark/use-trash-actions.ts';
+import { useRetagBookmarks } from '../tags/api.ts';
 import { SelectionBar } from './SelectionBar.tsx';
 
 interface BulkActionsProps {
@@ -15,6 +16,8 @@ interface BulkActionsProps {
 export function BulkActions({ selectedIds, loadedCount, onSelectAll, onClear, onDeleted }: BulkActionsProps) {
   const deleteMutation = useDeleteBookmarks({ onDeleted });
 
+  const retagMutation = useRetagBookmarks();
+
   return (
     <SelectionBar
       selectedCount={selectedIds.length}
@@ -22,6 +25,18 @@ export function BulkActions({ selectedIds, loadedCount, onSelectAll, onClear, on
       onSelectAll={onSelectAll}
       onClear={onClear}
     >
+      <button
+        type="button"
+        className="button button-quiet"
+        aria-disabled={retagMutation.isPending}
+        onClick={() => {
+          if (!retagMutation.isPending) {
+            retagMutation.mutate(selectedIds);
+          }
+        }}
+      >
+        Re-tag
+      </button>
       <button
         type="button"
         className="button"

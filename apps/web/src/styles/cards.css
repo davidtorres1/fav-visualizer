@@ -110,3 +110,11 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}

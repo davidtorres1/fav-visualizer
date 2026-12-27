@@ -4,16 +4,18 @@ import { HealthBadge } from '../../components/HealthBadge.tsx';
 import { SiteIcon } from '../../components/SiteIcon.tsx';
 import { WebImage } from '../../components/WebImage.tsx';
 import type { RowSelection } from '../search/BookmarkList.tsx';
+import { TagLinks } from '../tags/TagLinks.tsx';
 
 interface BookmarkCardProps {
   bookmark: BookmarkSummary;
   onSelectDomain: (domain: string) => void;
+  onSelectTag: (tagId: string) => void;
   onOpenDetails: (bookmarkId: string) => void;
   selection: RowSelection | null;
 }
 
-export function BookmarkCard({ bookmark, onSelectDomain, onOpenDetails, selection }: BookmarkCardProps) {
-  const { id, url, title, domain, imageUrl } = bookmark;
+export function BookmarkCard({ bookmark, onSelectDomain, onSelectTag, onOpenDetails, selection }: BookmarkCardProps) {
+  const { id, url, title, domain, imageUrl, tags } = bookmark;
 
   const shownTitle = title.trim() || url;
 
@@ -37,6 +39,11 @@ export function BookmarkCard({ bookmark, onSelectDomain, onOpenDetails, selectio
         <a className="bookmark-title" href={url} target="_blank" rel="noreferrer">
           {shownTitle}
         </a>
+        {tags.length > 0 && (
+          <p className="card-tags">
+            <TagLinks tags={tags} onSelectTag={onSelectTag} />
+          </p>
+        )}
         <HealthBadge bookmark={bookmark} />
         <div className="card-site">
           <SiteIcon bookmark={bookmark} />

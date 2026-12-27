@@ -11,7 +11,15 @@ import { LoadMoreButton } from '../search/LoadMoreButton.tsx';
 import { useLoadMore } from '../search/use-load-more.ts';
 import type { SearchFilters } from '../search/search-filters.ts';
 
-const WHOLE_TRASH: SearchFilters = { q: '', domain: null, sourceId: null, folder: null, status: 'trashed' };
+const WHOLE_TRASH: SearchFilters = {
+  q: '',
+  domain: null,
+  sourceId: null,
+  folder: null,
+  tagIds: [],
+  isUntagged: false,
+  status: 'trashed',
+};
 
 /** Deleted bookmarks, which can still come back. */
 export function TrashPage() {

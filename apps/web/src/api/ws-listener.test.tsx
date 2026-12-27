@@ -74,7 +74,8 @@ test('each message invalidates what it affects, and nothing else', async () => {
     bookmark: queryKeys.bookmark(BOOKMARK_ID),
     otherBookmark: queryKeys.bookmark(otherId),
     devices: queryKeys.devices,
-    tags: queryKeys.tags,
+    // Not the one on screen, which loads again right away.
+    tags: [...queryKeys.tags, 'other'],
     cleanup: queryKeys.cleanupQueue('dead'),
   };
 
@@ -100,6 +101,35 @@ test('each message invalidates what it affects, and nothing else', async () => {
   await findInvalidated({ type: 'bookmarks_changed', ids: [] }, ['list', 'bookmark', 'otherBookmark', 'tags', 'cleanup']);
   // The panel of a bookmark names its browsers.
   await findInvalidated({ type: 'devices_changed' }, ['bookmark', 'otherBookmark', 'devices']);
+});
+
+test('shows how far the tagging is', async () => {
+  mockApi();
+
+  mswServer.use(
+    http.get('/v1/tagging/status', () =>
+      HttpResponse.json({ pending: 120, done: 0, failed: 0, running: true, lastRunAt: '2026-12-26T12:00:00.000Z' }),
+    ),
+  );
+
+  renderApp('/');
+
+  const progressBar = await screen.findByRole('progressbar', { name: 'Tagging your bookmarks' });
+
+  expect(progressBar).toHaveAttribute('value', '0');
+
+  const socket = await waitForSocket();
+
+  socket.receive({ type: 'tagging_progress', pending: 80, done: 40 });
+
+  expect(await screen.findByText('40 of 120')).toBeInTheDocument();
+  expect(progressBar).toHaveAttribute('value', '40');
+
+  socket.receive({ type: 'tagging_progress', pending: 0, done: 120 });
+
+  await waitFor(() => {
+    expect(progressBar).not.toBeInTheDocument();
+  });
 });
 
 test('many messages at once cause one round of requests', async () => {

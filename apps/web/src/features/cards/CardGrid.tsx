@@ -8,6 +8,7 @@ export function CardGrid({
   bookmarks,
   onLeaveTop,
   onSelectDomain,
+  onSelectTag,
   onOpenDetails,
   selection,
 }: BookmarkListProps) {
@@ -40,6 +41,7 @@ export function CardGrid({
           key={bookmark.id}
           bookmark={bookmark}
           onSelectDomain={onSelectDomain}
+          onSelectTag={onSelectTag}
           onOpenDetails={onOpenDetails}
           selection={selection}
         />

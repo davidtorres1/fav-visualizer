@@ -507,3 +507,9 @@
   font-size: 0.8125rem;
   font-weight: 600;
 }
+
+/* The sign tells it from the domain beside it. */
+.bookmark-tag::before {
+  content: '#';
+  opacity: 0.6;
+}

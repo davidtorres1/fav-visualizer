@@ -7,6 +7,8 @@ import { useWideScreen } from '../../lib/use-wide-screen.ts';
 import { AddBookmarkDialog } from '../bookmark/AddBookmarkDialog.tsx';
 import { BookmarkPanel } from '../bookmark/BookmarkPanel.tsx';
 import { useOpenBookmark } from '../bookmark/use-open-bookmark.ts';
+import { useTags } from '../tags/api.ts';
+import { TaggingProgress } from '../tags/TaggingProgress.tsx';
 import { bookmarkListKey, useBookmarks, useFolderTrees } from './api.ts';
 import { BulkActions } from './BulkActions.tsx';
 import { BookmarkList, type BookmarkListProps } from './BookmarkList.tsx';
@@ -47,6 +49,8 @@ export function SearchPage({ view = 'list', ResultList = BookmarkList }: SearchP
     () => folderTrees && new Map(folderTrees.sources.map(({ sourceId, name }) => [sourceId, name])),
     [folderTrees],
   );
+
+  const { data: tags } = useTags();
 
   const isWideScreen = useWideScreen();
 
@@ -123,6 +127,8 @@ export function SearchPage({ view = 'list', ResultList = BookmarkList }: SearchP
     searchFilters.domain !== null ||
     searchFilters.sourceId !== null ||
     searchFilters.folder !== null ||
+    searchFilters.tagIds.length > 0 ||
+    searchFilters.isUntagged ||
     searchFilters.status === 'trashed';
 
   // An empty list from the previous search says nothing about this one.
@@ -183,12 +189,14 @@ export function SearchPage({ view = 'list', ResultList = BookmarkList }: SearchP
         <Filters
           searchFilters={searchFilters}
           sourceNames={sourceNames}
+          tags={tags}
           view={view}
           onChange={filter}
           onAdd={() => {
             setIsAdding(true);
           }}
         />
+        <TaggingProgress isOnlyWhileRunning />
         <p role="status" className={isLoading ? 'appears-late' : 'visually-hidden'}>
           {isLoading
             ? 'Loading your bookmarks…'
@@ -228,6 +236,9 @@ export function SearchPage({ view = 'list', ResultList = BookmarkList }: SearchP
                 onLeaveTop={() => findSearchInput()?.focus()}
                 onSelectDomain={(domain) => {
                   filter({ domain });
+                }}
+                onSelectTag={(tagId) => {
+                  filter({ tagIds: [tagId], isUntagged: false });
                 }}
                 onOpenDetails={openBookmark}
                 selection={searchFilters.status === 'active' ? { selectedIds, toggle } : null}

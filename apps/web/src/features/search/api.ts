@@ -5,12 +5,14 @@ import { queryKeys } from '../../api/query-keys.ts';
 import type { SearchFilters } from './search-filters.ts';
 
 /** The filters as the API takes them. */
-function toListQuery({ q, domain, sourceId, folder, status }: SearchFilters) {
+function toListQuery({ q, domain, sourceId, folder, tagIds, isUntagged, status }: SearchFilters) {
   return {
     q: q.trim() || undefined,
     domain: domain ?? undefined,
     sourceId: sourceId ?? undefined,
     folder: folder ?? undefined,
+    tag: tagIds.length > 0 ? tagIds : undefined,
+    flag: isUntagged ? 'untagged' : undefined,
     status: status === 'active' ? undefined : status,
   };
 }

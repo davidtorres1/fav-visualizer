@@ -1,14 +1,14 @@
 import '../../styles/tags.css';
 import { MAX_TAGS_PER_BOOKMARK, normalizeTagName, type BookmarkDetail } from '@fav/shared';
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { useSetTags, useTags } from '../tags/api.ts';
+import { useRetagBookmarks, useSetTags, useTags } from '../tags/api.ts';
 
 const TOO_MANY_TAGS = `A bookmark can have up to ${MAX_TAGS_PER_BOOKMARK} tags. Remove one first.`;
 
 const NOT_A_TAG = 'Enter a tag with a letter or a digit, and up to 50 characters.';
 
 /** The tags of a bookmark. Those of the user are marked: the AI leaves them alone. */
-export function TagEditor({ bookmark: { id, tags } }: { bookmark: BookmarkDetail }) {
+export function TagEditor({ bookmark: { id, tags, tagging } }: { bookmark: BookmarkDetail }) {
   const [typedName, setTypedName] = useState('');
 
   const [formError, setFormError] = useState<string | null>(null);
@@ -134,6 +134,33 @@ export function TagEditor({ bookmark: { id, tags } }: { bookmark: BookmarkDetail
           </p>
         )}
       </form>
+      <TaggingNote bookmarkId={id} tagging={tagging} />
     </section>
+  );
+}
+
+/** What the AI did about the tags, and a way to have it try again. */
+function TaggingNote({ bookmarkId, tagging }: { bookmarkId: string; tagging: BookmarkDetail['tagging'] }) {
+  const retagMutation = useRetagBookmarks();
+
+  return (
+    <>
+      {tagging.status === 'failed' && (
+        <p className="panel-problem">The AI couldn’t choose tags. {tagging.error}</p>
+      )}
+      {/* The button stays, so that it keeps the focus. */}
+      <button
+        type="button"
+        className="button button-quiet tag-again"
+        aria-disabled={retagMutation.isPending || tagging.status === 'pending'}
+        onClick={() => {
+          if (!retagMutation.isPending && tagging.status !== 'pending') {
+            retagMutation.mutate([bookmarkId]);
+          }
+        }}
+      >
+        {tagging.status === 'pending' ? 'Waiting for the AI' : 'Re-tag with AI'}
+      </button>
+    </>
   );
 }
