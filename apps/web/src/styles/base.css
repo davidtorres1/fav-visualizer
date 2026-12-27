@@ -1,0 +1,102 @@
+/*
+ * Cool paper and blue-black ink, with one accent: the madder red of a ribbon
+ * bookmark. Red marks where you are (selection, focus) and the main action,
+ * never decoration.
+ */
+:root {
+  color-scheme: light dark;
+
+  --paper: light-dark(#e9edf1, #131b24);
+  --surface: light-dark(#fbfcfd, #1b2530);
+  --line: light-dark(#cbd4dc, #33414f);
+  --ink: light-dark(#17242f, #e3eaf0);
+  --ink-soft: light-dark(#52626f, #9dadba);
+  --ribbon: light-dark(#ab2348, #ec7893);
+  --on-ribbon: light-dark(#ffffff, #1b0a10);
+
+  --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --font-body: 'Instrument Sans Variable', system-ui, sans-serif;
+  --font-code: ui-monospace, 'Cascadia Code', Menlo, monospace;
+
+  --radius: 6px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1rem/1.5 var(--font-body);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--ribbon);
+  text-underline-offset: 0.2em;
+}
+
+code {
+  font-family: var(--font-code);
+  font-size: 0.9em;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ribbon);
+  outline-offset: 2px;
+}
+
+.button {
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--ribbon);
+  color: var(--on-ribbon);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* A short message that has the page to itself. */
+.notice {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  max-width: 34rem;
+  margin: 0 auto;
+  /* Padding, not margin: a margin would collapse through body and always scroll. */
+  padding: 18vh 1.5rem 0;
+}
+
+.notice-title {
+  font: 700 2rem/1.1 var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.notice-detail {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
