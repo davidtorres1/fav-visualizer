@@ -10,6 +10,13 @@ interface BookmarkListProps {
   onLeaveTop: () => void;
   onSelectDomain: (domain: string) => void;
   onOpenDetails: (bookmarkId: string) => void;
+  /** Null when these rows can't be selected. */
+  selection: RowSelection | null;
+}
+
+export interface RowSelection {
+  selectedIds: string[];
+  toggle: (bookmarkId: string) => void;
 }
 
 /** The rows. The arrow keys move between them and Enter opens the page, as on any link. */
@@ -20,6 +27,7 @@ export function BookmarkList({
   onLeaveTop,
   onSelectDomain,
   onOpenDetails,
+  selection,
 }: BookmarkListProps) {
   const moveOnArrow = (keyEvent: KeyboardEvent<HTMLUListElement>) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[keyEvent.key];
@@ -56,6 +64,7 @@ export function BookmarkList({
           sourceNames={sourceNames}
           onSelectDomain={onSelectDomain}
           onOpenDetails={onOpenDetails}
+          selection={selection}
         />
       ))}
     </ul>
@@ -67,15 +76,27 @@ interface BookmarkRowProps {
   sourceNames: Map<string, string> | undefined;
   onSelectDomain: (domain: string) => void;
   onOpenDetails: (bookmarkId: string) => void;
+  selection: RowSelection | null;
 }
 
-function BookmarkRow({ bookmark, sourceNames, onSelectDomain, onOpenDetails }: BookmarkRowProps) {
+function BookmarkRow({ bookmark, sourceNames, onSelectDomain, onOpenDetails, selection }: BookmarkRowProps) {
   const { id, url, title, domain, sourceIds } = bookmark;
 
   const browserNames = sourceIds.flatMap((sourceId) => sourceNames?.get(sourceId) ?? []);
 
   return (
     <li className="bookmark-row">
+      {selection && (
+        <input
+          type="checkbox"
+          className="bookmark-select"
+          aria-label={`Select ${title.trim() || url}`}
+          checked={selection.selectedIds.includes(id)}
+          onChange={() => {
+            selection.toggle(id);
+          }}
+        />
+      )}
       <span className="bookmark-icon" aria-hidden="true">
         {domain.charAt(0).toUpperCase()}
       </span>

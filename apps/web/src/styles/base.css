@@ -170,19 +170,73 @@ textarea {
   text-underline-offset: 0.35em;
 }
 
-.live-banner-text {
+/* Focused by code only, when what had the focus is gone. */
+main:focus {
+  outline: none;
+}
+
+.notices {
   position: fixed;
-  z-index: 3;
+  z-index: 4;
+  right: 1rem;
   bottom: 1rem;
   left: 1rem;
-  max-width: calc(100vw - 2rem);
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+/* That bar is at the bottom too. */
+body:has(.bulk-actions) .notices {
+  top: 1rem;
+  bottom: auto;
+}
+
+.notices > * > * {
+  pointer-events: auto;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.625rem 0.625rem 1rem;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 4px 16px rgb(10 18 25 / 30%);
+}
+
+.toast-action,
+.toast-close {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.toast-action {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.toast :focus-visible {
+  outline-color: currentColor;
+}
+
+.live-banner-text {
   padding: 0.5rem 0.875rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--ink-soft);
   font-size: 0.875rem;
-  /* A server that restarts is back before this. */
+  /* A server that restarts is often back before this. */
   animation: appear 0s 2s backwards;
 }
 
@@ -221,6 +275,17 @@ textarea {
   overflow-wrap: anywhere;
   unicode-bidi: plaintext;
   text-align: left;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ribbon);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
 }
 
 .dialog-actions {

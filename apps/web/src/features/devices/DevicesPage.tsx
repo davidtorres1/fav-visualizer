@@ -19,7 +19,7 @@ export function DevicesPage() {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // A disconnected browser's row, or the "Try again" button, takes the focus with it.
-  useFocusRescue(headingRef, `${activeDevices?.length} ${devicesError === null}`);
+  useFocusRescue(headingRef);
 
   const startPairing = () => {
     setKnownDeviceIds((activeDevices ?? []).map((device) => device.id));

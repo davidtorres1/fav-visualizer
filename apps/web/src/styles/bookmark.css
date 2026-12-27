@@ -66,3 +66,9 @@
   color: var(--ink);
   font-weight: 600;
 }
+
+.panel-actions {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}

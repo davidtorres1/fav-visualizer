@@ -5,6 +5,7 @@ import { LoginPage } from './features/auth/LoginPage.tsx';
 import { RequireAuth } from './features/auth/RequireAuth.tsx';
 import { DevicesPage } from './features/devices/DevicesPage.tsx';
 import { SearchPage } from './features/search/SearchPage.tsx';
+import { TrashPage } from './features/trash/TrashPage.tsx';
 
 function RouteOutlet() {
   return (
@@ -43,6 +44,7 @@ export function createAppRoutes(extraRoutes: RouteObject[] = []): RouteObject[] 
                   children: [
                     { index: true, element: <SearchPage /> },
                     { path: 'devices', element: <DevicesPage /> },
+                    { path: 'trash', element: <TrashPage /> },
                     ...extraRoutes,
                     { path: '*', element: <NotFoundPage /> },
                   ],

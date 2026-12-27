@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import { ApiError } from '../../api/api-error.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { useFocusRescue } from '../../lib/use-focus-rescue.ts';
+import { useDeleteBookmarks, useRestoreBookmarks } from './use-trash-actions.ts';
 import { useBookmark } from './useBookmark.ts';
 
 interface BookmarkPanelProps {
@@ -19,8 +20,8 @@ export function BookmarkPanel({ bookmarkId, onClose }: BookmarkPanelProps) {
 
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
-  // "Try again" goes away when it's used.
-  useFocusRescue(closeButtonRef, error);
+  // "Try again" and "Restore" go away when they're used.
+  useFocusRescue(closeButtonRef);
 
   // A link that was cut off has an id the API can't even read.
   const isNotFound = error instanceof ApiError && ['NOT_FOUND', 'VALIDATION_FAILED'].includes(error.code);
@@ -38,6 +39,7 @@ export function BookmarkPanel({ bookmarkId, onClose }: BookmarkPanelProps) {
         Close
       </button>
       {shownBookmark && <BookmarkFacts bookmark={shownBookmark} />}
+      {shownBookmark && <TrashButton key={shownBookmark.status} bookmark={shownBookmark} onDeleted={onClose} />}
       {isNotFound && <p>It isn’t here anymore, or the link is incomplete.</p>}
       {!shownBookmark && !error && (
         <p role="status" className="appears-late">
@@ -53,6 +55,46 @@ export function BookmarkPanel({ bookmarkId, onClose }: BookmarkPanelProps) {
         </div>
       )}
     </Dialog>
+  );
+}
+
+/** Deletes the bookmark, or brings it back. */
+function TrashButton({ bookmark, onDeleted }: { bookmark: BookmarkDetail; onDeleted: () => void }) {
+  const deleteMutation = useDeleteBookmarks();
+
+  const restoreMutation = useRestoreBookmarks();
+
+  const isTrashed = bookmark.status === 'trashed';
+
+  const { error, isPending } = isTrashed ? restoreMutation : deleteMutation;
+
+  return (
+    <div className="panel-actions">
+      <button
+        type="button"
+        className="button button-quiet"
+        aria-disabled={isPending}
+        onClick={() => {
+          if (isPending) {
+            return;
+          }
+
+          if (isTrashed) {
+            restoreMutation.mutate([bookmark.id]);
+          } else {
+            // The way to undo it shows once the panel is closed.
+            deleteMutation.mutate([bookmark.id], { onSuccess: onDeleted });
+          }
+        }}
+      >
+        {isTrashed ? 'Restore' : 'Delete'}
+      </button>
+      {error && (
+        <p role="alert" className="field-error">
+          {isTrashed ? 'Couldn’t restore it.' : 'Couldn’t delete it.'} {error.message}
+        </p>
+      )}
+    </div>
   );
 }
 

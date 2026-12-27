@@ -1,0 +1,21 @@
+.trash {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem 4rem;
+}
+
+.trash-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  /* As tall with the button as without. */
+  min-height: 2.625rem;
+  margin-bottom: 1rem;
+}
+
+.trash-hint {
+  margin-bottom: 1.25rem;
+  color: var(--ink-soft);
+}

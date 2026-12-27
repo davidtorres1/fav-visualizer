@@ -1,7 +1,5 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
-
-/** The longest that systems usually wait for the second click. */
-const DOUBLE_CLICK_MS = 500;
+import { ignoreRestOfDoubleClick } from '../lib/ignore-double-click.ts';
 
 export interface DialogProps {
   title: string;
@@ -51,23 +49,4 @@ export function Dialog({ title, variant = 'box', onClose, children }: DialogProp
       {children}
     </dialog>
   );
-}
-
-/** The second click of a double click on "Close" would hit whatever is behind the dialog, such as "Log out". */
-function ignoreRestOfDoubleClick() {
-  const ignoreRepeatedClick = (clickEvent: MouseEvent) => {
-    if (clickEvent.detail > 1) {
-      clickEvent.preventDefault();
-      clickEvent.stopPropagation();
-    }
-  };
-
-  // Its mousedown too: that would take the focus.
-  document.addEventListener('mousedown', ignoreRepeatedClick, { capture: true });
-  document.addEventListener('click', ignoreRepeatedClick, { capture: true });
-
-  setTimeout(() => {
-    document.removeEventListener('mousedown', ignoreRepeatedClick, { capture: true });
-    document.removeEventListener('click', ignoreRepeatedClick, { capture: true });
-  }, DOUBLE_CLICK_MS);
 }

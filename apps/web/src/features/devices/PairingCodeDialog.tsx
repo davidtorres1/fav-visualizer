@@ -21,7 +21,7 @@ export function PairingCodeDialog({ pairingCodeMutation, connectedDevice, onClos
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
 
   // Asking for another code removes the button that did it.
-  useFocusRescue(cancelButtonRef, `${isPending} ${pairingCode?.code}`);
+  useFocusRescue(cancelButtonRef);
 
   const isConnected = connectedDevice !== undefined;
 

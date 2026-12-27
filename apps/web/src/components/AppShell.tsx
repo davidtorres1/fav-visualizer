@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router';
 import { useLogout } from '../features/auth/useMe.ts';
 import { LiveBanner } from './LiveBanner.tsx';
+import { ToastProvider } from './Toasts.tsx';
 
 /** What every page behind the login shares. Pages join the navigation as they're built. */
 export function AppShell() {
@@ -17,6 +18,7 @@ export function AppShell() {
             Search
           </NavLink>
           <NavLink to="/devices">Browsers</NavLink>
+          <NavLink to="/trash">Trash</NavLink>
         </nav>
         {logoutMutation.isError && (
           <p role="alert" className="field-error">
@@ -34,10 +36,9 @@ export function AppShell() {
           Log out
         </button>
       </header>
-      <LiveBanner />
-      <main>
+      <ToastProvider otherNotices={<LiveBanner />}>
         <Outlet />
-      </main>
+      </ToastProvider>
     </>
   );
 }

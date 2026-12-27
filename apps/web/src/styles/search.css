@@ -6,6 +6,10 @@
   padding: 2rem 1.5rem 4rem;
 }
 
+.search-page:focus {
+  outline: none;
+}
+
 .search-main {
   min-width: 0;
   /* Next to the folders, or alone in the middle when there are none. */
@@ -269,6 +273,24 @@
   box-shadow: inset 3px 0 var(--ribbon);
 }
 
+/* Above the link that covers the row, with room around it for a finger. */
+.bookmark-select {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.1875rem 0 0;
+  accent-color: var(--ribbon);
+  cursor: pointer;
+}
+
+.bookmark-select::after {
+  content: '';
+  position: absolute;
+  inset: -0.625rem;
+}
+
 .bookmark-icon {
   display: grid;
   flex: none;
@@ -299,8 +321,8 @@
   /* Right-to-left titles keep their punctuation in place. */
   unicode-bidi: plaintext;
   text-align: left;
-  /* The search box covers the top. */
-  scroll-margin: 7rem 0 2.5rem;
+  /* The search box covers the top, and the bar for selected rows the bottom. */
+  scroll-margin: 7rem 0 8rem;
 }
 
 /* The whole row opens the bookmark. */
@@ -362,6 +384,38 @@
 .bookmark-domain:hover {
   color: var(--ink);
   text-decoration: underline;
+}
+
+.search-results {
+  display: flex;
+  flex-direction: column;
+}
+
+.bulk-actions {
+  order: 1;
+  position: sticky;
+  z-index: 2;
+  bottom: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgb(10 18 25 / 18%);
+}
+
+.bulk-actions:focus {
+  outline: none;
+}
+
+.bulk-actions > :first-child {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
 .load-more {

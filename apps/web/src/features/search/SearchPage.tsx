@@ -1,10 +1,12 @@
 import '../../styles/search.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { useFocusRescue } from '../../lib/use-focus-rescue.ts';
 import { useWideScreen } from '../../lib/use-wide-screen.ts';
 import { BookmarkPanel } from '../bookmark/BookmarkPanel.tsx';
 import { useOpenBookmark } from '../bookmark/use-open-bookmark.ts';
 import { useBookmarks, useFolderTrees } from './api.ts';
+import { BulkActions } from './BulkActions.tsx';
 import { BookmarkList } from './BookmarkList.tsx';
 import { Filters } from './Filters.tsx';
 import { FolderTree } from './FolderTree.tsx';
@@ -12,6 +14,7 @@ import { LoadMoreButton } from './LoadMoreButton.tsx';
 import { SearchBox } from './SearchBox.tsx';
 import { useSearchFilters, type FilterChange } from './search-filters.ts';
 import { useLoadMore } from './use-load-more.ts';
+import { useSelection } from './use-selection.ts';
 
 /** The main screen: finding a bookmark fast. */
 export function SearchPage() {
@@ -27,6 +30,10 @@ export function SearchPage() {
 
   const bookmarks = useMemo(() => data?.pages.flatMap((bookmarkPage) => bookmarkPage.items), [data]);
 
+  const shownIds = useMemo(() => bookmarks?.map(({ id }) => id) ?? [], [bookmarks]);
+
+  const { selectedIds, select, deselect, toggle } = useSelection(JSON.stringify(searchFilters), shownIds);
+
   const sourceNames = useMemo(
     () => folderTrees && new Map(folderTrees.sources.map(({ sourceId, name }) => [sourceId, name])),
     [folderTrees],
@@ -40,6 +47,9 @@ export function SearchPage() {
   const foldersSummaryRef = useRef<HTMLElement>(null);
 
   const pageRef = useRef<HTMLElement>(null);
+
+  // Deleted rows take the focus with them.
+  useFocusRescue(pageRef);
 
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -108,7 +118,7 @@ export function SearchPage() {
   const isLoading = error === null && (!bookmarks || (isPlaceholderData && bookmarks.length === 0));
 
   return (
-    <section ref={pageRef} className="search-page">
+    <section ref={pageRef} tabIndex={-1} className="search-page">
       <h1 className="visually-hidden">Search</h1>
       {folderTrees && folderTrees.sources.length > 0 && (
         <details
@@ -174,28 +184,45 @@ export function SearchPage() {
             </button>
           </div>
         )}
-        {bookmarks?.length === 0 && !isPlaceholderData && <EmptyList searchText={searchText} hasFilters={hasFilters} />}
-        {bookmarks && bookmarks.length > 0 && (
-          <div className={isPlaceholderData ? 'is-outdated' : undefined}>
-            <BookmarkList
-              listRef={listRef}
-              bookmarks={bookmarks}
-              sourceNames={sourceNames}
-              onLeaveTop={() => findSearchInput()?.focus()}
-              onSelectDomain={(domain) => {
-                filter({ domain });
+        {bookmarks?.length === 0 && !hasNextPage && !isPlaceholderData && <EmptyList searchText={searchText} hasFilters={hasFilters} />}
+        <div className="search-results">
+          {/* Shown below the list, but reached before it: the list has no end for the keyboard. */}
+          {selectedIds.length > 0 && !isPlaceholderData && (
+            <BulkActions
+              selectedIds={selectedIds}
+              loadedCount={shownIds.length}
+              onSelectAll={() => {
+                select(shownIds);
               }}
-              onOpenDetails={openBookmark}
+              onClear={() => {
+                select([]);
+              }}
+              onDeleted={deselect}
             />
-            {hasNextPage && (
-              <LoadMoreButton
-                isLoading={isFetchingNextPage}
-                errorMessage={error?.message}
-                onLoadMore={loadMore}
+          )}
+          {bookmarks && (bookmarks.length > 0 || hasNextPage) && (
+            <div className={isPlaceholderData ? 'is-outdated' : undefined}>
+              <BookmarkList
+                listRef={listRef}
+                bookmarks={bookmarks}
+                sourceNames={sourceNames}
+                onLeaveTop={() => findSearchInput()?.focus()}
+                onSelectDomain={(domain) => {
+                  filter({ domain });
+                }}
+                onOpenDetails={openBookmark}
+                selection={searchFilters.status === 'active' ? { selectedIds, toggle } : null}
               />
-            )}
-          </div>
-        )}
+              {hasNextPage && (
+                <LoadMoreButton
+                  isLoading={isFetchingNextPage}
+                  errorMessage={error?.message}
+                  onLoadMore={loadMore}
+                />
+              )}
+            </div>
+          )}
+        </div>
       </div>
       {openBookmarkId !== null && (
         <BookmarkPanel key={openBookmarkId} bookmarkId={openBookmarkId} onClose={closeBookmark} />
