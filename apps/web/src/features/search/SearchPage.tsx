@@ -1,5 +1,5 @@
 import '../../styles/search.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Link } from 'react-router';
 import { useFocusRescue } from '../../lib/use-focus-rescue.ts';
 import { useWideScreen } from '../../lib/use-wide-screen.ts';
@@ -8,7 +8,7 @@ import { BookmarkPanel } from '../bookmark/BookmarkPanel.tsx';
 import { useOpenBookmark } from '../bookmark/use-open-bookmark.ts';
 import { useBookmarks, useFolderTrees } from './api.ts';
 import { BulkActions } from './BulkActions.tsx';
-import { BookmarkList } from './BookmarkList.tsx';
+import { BookmarkList, type BookmarkListProps } from './BookmarkList.tsx';
 import { Filters } from './Filters.tsx';
 import { FolderTree } from './FolderTree.tsx';
 import { LoadMoreButton } from './LoadMoreButton.tsx';
@@ -16,9 +16,16 @@ import { SearchBox } from './SearchBox.tsx';
 import { useSearchFilters, type FilterChange } from './search-filters.ts';
 import { useLoadMore } from './use-load-more.ts';
 import { useSelection } from './use-selection.ts';
+import type { SearchView } from './ViewSwitch.tsx';
+
+interface SearchPageProps {
+  view?: SearchView;
+  /** How the bookmarks are shown. */
+  ResultList?: ComponentType<BookmarkListProps>;
+}
 
 /** The main screen: finding a bookmark fast. */
-export function SearchPage() {
+export function SearchPage({ view = 'list', ResultList = BookmarkList }: SearchPageProps) {
   const { searchFilters, locationKey, isFromSearchBox, setSearchText, changeFilters } = useSearchFilters();
 
   const { openBookmarkId, openBookmark, closeBookmark } = useOpenBookmark();
@@ -121,7 +128,7 @@ export function SearchPage() {
   const isLoading = error === null && (!bookmarks || (isPlaceholderData && bookmarks.length === 0));
 
   return (
-    <section ref={pageRef} tabIndex={-1} className="search-page">
+    <section ref={pageRef} tabIndex={-1} className={view === 'cards' ? 'search-page is-cards' : 'search-page'}>
       <h1 className="visually-hidden">Search</h1>
       {folderTrees && folderTrees.sources.length > 0 && (
         <details
@@ -175,6 +182,7 @@ export function SearchPage() {
         <Filters
           searchFilters={searchFilters}
           sourceNames={sourceNames}
+          view={view}
           onChange={filter}
           onAdd={() => {
             setIsAdding(true);
@@ -212,7 +220,7 @@ export function SearchPage() {
           )}
           {bookmarks && (bookmarks.length > 0 || hasNextPage) && (
             <div className={isPlaceholderData ? 'is-outdated' : undefined}>
-              <BookmarkList
+              <ResultList
                 listRef={listRef}
                 bookmarks={bookmarks}
                 sourceNames={sourceNames}
@@ -277,7 +285,7 @@ function EmptyList({ searchText, hasFilters }: { searchText: string; hasFilters:
   if (searchText) {
     return (
       <p className="search-empty">
-        Nothing matches “{searchText}”. Every word has to appear in the title or the address, so try fewer words.
+        Nothing matches “{searchText}”. Every word has to appear in the title, the address or the page, so try fewer words.
       </p>
     );
   }

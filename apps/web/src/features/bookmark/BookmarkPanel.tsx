@@ -101,7 +101,7 @@ function TrashButton({ bookmark, onDeleted }: { bookmark: BookmarkDetail; onDele
 }
 
 function BookmarkFacts({ bookmark }: { bookmark: BookmarkDetail }) {
-  const { url, domain, createdAt, status, placements } = bookmark;
+  const { url, domain, createdAt, status, placements, description, content } = bookmark;
 
   return (
     <>
@@ -111,6 +111,8 @@ function BookmarkFacts({ bookmark }: { bookmark: BookmarkDetail }) {
           {url}
         </a>
       </p>
+      {description && <p className="panel-description">{description}</p>}
+      {content && <PageProblem content={content} />}
       <dl className="panel-facts">
         <dt>Domain</dt>
         <dd>{domain}</dd>
@@ -136,6 +138,17 @@ function BookmarkFacts({ bookmark }: { bookmark: BookmarkDetail }) {
         )}
       </section>
     </>
+  );
+}
+
+/** Why there's no preview, or only a part of the page. */
+function PageProblem({ content: { blocked, fetchError } }: { content: NonNullable<BookmarkDetail['content']> }) {
+  if (blocked) {
+    return <p className="panel-problem">The site didn’t let fav-visualizer read this page.</p>;
+  }
+
+  return fetchError === undefined ? null : (
+    <p className="panel-problem">The page couldn’t be read. {fetchError}</p>
   );
 }
 

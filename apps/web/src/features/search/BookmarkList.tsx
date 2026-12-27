@@ -1,7 +1,8 @@
 import type { BookmarkSummary } from '@fav/shared';
 import type { KeyboardEvent, RefObject } from 'react';
+import { SiteIcon } from '../../components/SiteIcon.tsx';
 
-interface BookmarkListProps {
+export interface BookmarkListProps {
   listRef: RefObject<HTMLUListElement | null>;
   bookmarks: BookmarkSummary[];
   /** Undefined until they're loaded. */
@@ -97,9 +98,7 @@ function BookmarkRow({ bookmark, sourceNames, onSelectDomain, onOpenDetails, sel
           }}
         />
       )}
-      <span className="bookmark-icon" aria-hidden="true">
-        {domain.charAt(0).toUpperCase()}
-      </span>
+      <SiteIcon bookmark={bookmark} />
       <div className="bookmark-text">
         <a className="bookmark-title" href={url} target="_blank" rel="noreferrer">
           {title.trim() || url}

@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useLogout } from '../features/auth/useMe.ts';
 import { LiveBanner } from './LiveBanner.tsx';
 import { ToastProvider } from './Toasts.tsx';
@@ -7,6 +7,8 @@ import { ToastProvider } from './Toasts.tsx';
 export function AppShell() {
   const logoutMutation = useLogout();
 
+  const { pathname } = useLocation();
+
   return (
     <>
       <header className="app-header">
@@ -14,9 +16,10 @@ export function AppShell() {
           fav-visualizer
         </Link>
         <nav className="app-nav" aria-label="Main">
-          <NavLink to="/" end>
+          {/* The cards are the search too. */}
+          <Link to="/" aria-current={['/', '/cards'].includes(pathname) ? 'page' : undefined}>
             Search
-          </NavLink>
+          </Link>
           <NavLink to="/devices">Browsers</NavLink>
           <NavLink to="/trash">Trash</NavLink>
         </nav>

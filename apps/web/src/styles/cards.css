@@ -1,0 +1,112 @@
+.search-page.is-cards {
+  max-width: 96rem;
+}
+
+.search-page.is-cards .search-main {
+  max-width: none;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bookmark-card {
+  position: relative;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+/* The ribbon, as on the rows of the list. */
+.bookmark-card:hover,
+.bookmark-card:focus-within {
+  border-color: var(--ribbon);
+}
+
+.card-preview {
+  flex: none;
+  aspect-ratio: 1.91;
+  /* Otherwise a tall picture would stretch it. */
+  min-height: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.card-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Many transparent ones are dark. */
+.card-image[data-loaded] {
+  background: #fff;
+}
+
+.card-placeholder {
+  display: grid;
+  align-items: end;
+  height: 100%;
+  padding: 0.75rem 1rem;
+  overflow: hidden;
+  /* The spine of the book, on the left. */
+  border-left: 0.625rem solid light-dark(oklch(0.66 0.06 var(--cover-hue)), oklch(0.5 0.06 var(--cover-hue)));
+  background: light-dark(oklch(0.88 0.035 var(--cover-hue)), oklch(0.34 0.035 var(--cover-hue)));
+  color: light-dark(oklch(0.36 0.06 var(--cover-hue)), oklch(0.88 0.035 var(--cover-hue)));
+  font: 700 1.25rem/1.2 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+/* Over the picture, so it needs a ground of its own. Stronger than its rule for the rows, whichever loads last. */
+.bookmark-card .card-select {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  margin: 0;
+  outline: 0.25rem solid var(--surface);
+  border-radius: 2px;
+}
+
+.bookmark-card .card-select:focus-visible {
+  outline: 2px solid var(--ribbon);
+  outline-offset: 2px;
+}
+
+/* So that the picture above it comes into view as well. */
+.bookmark-card .bookmark-title {
+  scroll-margin-top: calc(7rem + 100cqw / 1.91);
+}
+
+.card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem;
+}
+
+.card-site {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.card-site .bookmark-domain {
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}

@@ -1,10 +1,12 @@
 import { useRef } from 'react';
 import type { FilterChange, SearchFilters } from './search-filters.ts';
+import { ViewSwitch, type SearchView } from './ViewSwitch.tsx';
 
 interface FiltersProps {
   searchFilters: SearchFilters;
   /** Undefined until they're loaded. */
   sourceNames: Map<string, string> | undefined;
+  view: SearchView;
   onChange: (filterChange: FilterChange) => void;
   onAdd: () => void;
 }
@@ -12,7 +14,7 @@ interface FiltersProps {
 const NO_FILTERS: FilterChange = { domain: null, sourceId: null, folder: null, status: 'active' };
 
 /** What narrows the list, each with a way to remove it, and the button that adds to it. */
-export function Filters({ searchFilters, sourceNames, onChange, onAdd }: FiltersProps) {
+export function Filters({ searchFilters, sourceNames, view, onChange, onAdd }: FiltersProps) {
   const { domain, sourceId, folder, status } = searchFilters;
 
   const statusRef = useRef<HTMLSelectElement>(null);
@@ -81,6 +83,7 @@ export function Filters({ searchFilters, sourceNames, onChange, onAdd }: Filters
           </button>
         )}
       </div>
+      <ViewSwitch currentView={view} />
       <button type="button" className="button filter-add" onClick={onAdd}>
         Add bookmark
       </button>

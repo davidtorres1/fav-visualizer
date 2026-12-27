@@ -100,3 +100,12 @@
 .add-form .dialog-actions {
   margin-top: 1rem;
 }
+
+.panel-description {
+  unicode-bidi: plaintext;
+  overflow-wrap: anywhere;
+}
+
+.panel-problem {
+  color: var(--ink-soft);
+}

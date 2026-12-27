@@ -3,6 +3,7 @@ import { AppShell } from './components/AppShell.tsx';
 import { RouteErrorBoundary } from './components/ErrorBoundary.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
 import { RequireAuth } from './features/auth/RequireAuth.tsx';
+import { CardsPage } from './features/cards/CardsPage.tsx';
 import { DevicesPage } from './features/devices/DevicesPage.tsx';
 import { SearchPage } from './features/search/SearchPage.tsx';
 import { TrashPage } from './features/trash/TrashPage.tsx';
@@ -43,6 +44,7 @@ export function createAppRoutes(extraRoutes: RouteObject[] = []): RouteObject[] 
                   element: <RouteOutlet />,
                   children: [
                     { index: true, element: <SearchPage /> },
+                    { path: 'cards', element: <CardsPage /> },
                     { path: 'devices', element: <DevicesPage /> },
                     { path: 'trash', element: <TrashPage /> },
                     ...extraRoutes,
