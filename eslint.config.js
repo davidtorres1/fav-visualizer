@@ -36,6 +36,14 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
 
+  {
+    files: ['apps/api/**/*.ts'],
+    rules: {
+      // Fastify plugins are async functions by convention, also when they only declare routes.
+      '@typescript-eslint/require-await': 'off',
+    },
+  },
+
   // TD §4.1 rule 2: SQL only through tagged templates.
   {
     rules: {

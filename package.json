@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "echo \"dev: not wired yet (API in 1.11, web in 1.15)\" && exit 1",
+    "dev": "pnpm --filter @fav/api dev",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",

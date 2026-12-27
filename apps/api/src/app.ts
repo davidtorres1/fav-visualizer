@@ -1,0 +1,81 @@
+import { randomBytes } from 'node:crypto';
+import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
+import {
+  fastify,
+  LogController,
+  type FastifyBaseLogger,
+  type FastifyInstance,
+  type FastifyPluginAsync,
+  type RawServerDefault,
+} from 'fastify';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Config } from './config.ts';
+import type { DbPool } from './db/client.ts';
+import type { Clock } from './lib/clock.ts';
+import { healthRoutes } from './modules/health/routes.ts';
+import { dbPlugin } from './plugins/db.ts';
+import { errorHandlerPlugin, handleRouterError } from './plugins/error-handler.ts';
+import { requestLogPlugin } from './plugins/request-log.ts';
+
+export interface AppDeps {
+  config: Config;
+  /** The app closes it on `app.close()`. */
+  db: DbPool;
+  clock: Clock;
+  logger: FastifyBaseLogger;
+}
+
+export type App = FastifyInstance<
+  RawServerDefault,
+  IncomingMessage,
+  ServerResponse,
+  FastifyBaseLogger,
+  TypeBoxTypeProvider
+>;
+
+export interface BuildAppOptions {
+  /** Routes registered next to the real modules. Tests use it for probe routes. */
+  extraRoutes?: FastifyPluginAsync;
+}
+
+/** Builds the app without listening, so tests can `inject()` into it (TD §8). */
+export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOptions = {}): Promise<App> {
+  const app = fastify({
+    loggerInstance: appDeps.logger,
+    // Replaced by one entry per request (plugins/request-log.ts).
+    logController: new LogController({ disableRequestLogging: true }),
+    genReqId: () => `req-${randomBytes(6).toString('hex')}`,
+    frameworkErrors: handleRouterError,
+    ajv: {
+      customOptions: {
+        // 'array' also wraps a single `?tag=x` into a list.
+        coerceTypes: 'array',
+        // Unknown fields are rejected, not silently dropped (TD §6).
+        removeAdditional: false,
+      },
+    },
+  }).withTypeProvider<TypeBoxTypeProvider>();
+
+  // TD §8 "CI": a response schema is what keeps internal columns from leaking.
+  app.addHook('onRoute', (routeOptions) => {
+    if (!routeOptions.schema?.response) {
+      throw new Error(`${String(routeOptions.method)} ${routeOptions.url} has no response schema`);
+    }
+  });
+
+  await app.register(requestLogPlugin);
+
+  await app.register(errorHandlerPlugin);
+
+  await app.register(dbPlugin, { db: appDeps.db });
+
+  await app.register(healthRoutes);
+
+  if (extraRoutes) {
+    await app.register(extraRoutes);
+  }
+
+  await app.ready();
+
+  return app;
+}
