@@ -1,24 +1,9 @@
 import type { BookmarkDetail, BookmarkPage, CreateBookmarkRequest } from '@fav/shared';
 import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
 import { apiFetch } from '../../api/client.ts';
 import { queryKeys } from '../../api/query-keys.ts';
 import { useShowToast } from '../../components/Toasts.tsx';
-
-/** Whether the form that uses this is still there, which then shows the problem itself. */
-function useIsFormOpen() {
-  const isFormOpenRef = useRef(false);
-
-  useEffect(() => {
-    isFormOpenRef.current = true;
-
-    return () => {
-      isFormOpenRef.current = false;
-    };
-  }, []);
-
-  return isFormOpenRef;
-}
+import { useIsFormOpen } from '../../lib/use-is-form-open.ts';
 
 /** Adds a bookmark, also to every connected browser. */
 export function useAddBookmark() {

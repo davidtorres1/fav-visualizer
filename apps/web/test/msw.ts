@@ -4,13 +4,14 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
 /**
- * The fake API. Each test adds the handlers it needs with `mswServer.use()`. Only
- * the ticket is always there, since every page wants a WebSocket.
+ * The fake API. Each test adds the handlers it needs with `mswServer.use()`. Always
+ * there is only what many pages ask for: a ticket for the WebSocket, and the tags.
  */
 export const mswServer = setupServer(
   http.post('/v1/ws-ticket', () =>
     HttpResponse.json({ ticket: 'test-ticket', expiresAt: '2030-01-01T00:00:00.000Z' }),
   ),
+  http.get('/v1/tags', () => HttpResponse.json({ items: [] })),
 );
 
 /** An error response shaped like the real API's. */

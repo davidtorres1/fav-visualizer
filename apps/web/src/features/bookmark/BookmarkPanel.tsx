@@ -6,6 +6,7 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { useFocusRescue } from '../../lib/use-focus-rescue.ts';
 import { HealthSection } from './HealthSection.tsx';
 import { LowValueToggle } from './LowValueToggle.tsx';
+import { TagEditor } from './TagEditor.tsx';
 import { TitleEditor } from './TitleEditor.tsx';
 import { useDeleteBookmarks, useRestoreBookmarks } from './use-trash-actions.ts';
 import { useBookmark } from './useBookmark.ts';
@@ -42,6 +43,7 @@ export function BookmarkPanel({ bookmarkId, onClose }: BookmarkPanelProps) {
         Close
       </button>
       {shownBookmark?.status === 'active' && <TitleEditor bookmark={shownBookmark} />}
+      {shownBookmark?.status === 'active' && <TagEditor bookmark={shownBookmark} />}
       {shownBookmark && <BookmarkFacts bookmark={shownBookmark} />}
       {shownBookmark?.status === 'active' && <HealthSection bookmark={shownBookmark} />}
       {shownBookmark?.status === 'active' && <LowValueToggle bookmark={shownBookmark} />}

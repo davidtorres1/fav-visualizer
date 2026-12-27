@@ -7,6 +7,7 @@ import { CardsPage } from './features/cards/CardsPage.tsx';
 import { CleanupPage } from './features/cleanup/CleanupPage.tsx';
 import { DevicesPage } from './features/devices/DevicesPage.tsx';
 import { SearchPage } from './features/search/SearchPage.tsx';
+import { TagsPage } from './features/tags/TagsPage.tsx';
 import { TrashPage } from './features/trash/TrashPage.tsx';
 
 function RouteOutlet() {
@@ -48,6 +49,7 @@ export function createAppRoutes(extraRoutes: RouteObject[] = []): RouteObject[] 
                     { path: 'cards', element: <CardsPage /> },
                     { path: 'cleanup', element: <CleanupPage /> },
                     { path: 'devices', element: <DevicesPage /> },
+                    { path: 'tags', element: <TagsPage /> },
                     { path: 'trash', element: <TrashPage /> },
                     ...extraRoutes,
                     { path: '*', element: <NotFoundPage /> },

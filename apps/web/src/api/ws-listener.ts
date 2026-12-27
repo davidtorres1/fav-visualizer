@@ -43,6 +43,7 @@ export function startLiveUpdates({ queryClient, onLiveChange, onUnauthenticated 
         queryKeys.bookmarkLists,
         queryKeys.bookmarks,
         queryKeys.folders,
+        queryKeys.tags,
         queryKeys.devices,
         queryKeys.cleanup,
       ]);
@@ -85,6 +86,8 @@ function listAffectedKeys(serverMessage: ServerMessage): QueryKey[] {
       return [
         queryKeys.bookmarkLists,
         queryKeys.folders,
+        // How often each is used, and those that the AI made.
+        queryKeys.tags,
         queryKeys.cleanup,
         // Without ids, any may have changed.
         ...(serverMessage.ids.length === 0 ? [queryKeys.bookmarks] : serverMessage.ids.map(queryKeys.bookmark)),
