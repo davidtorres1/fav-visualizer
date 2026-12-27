@@ -71,7 +71,7 @@ describe('enqueueing', () => {
     await createPlacement(db, { bookmarkId, sourceId: work.sourceId, externalId: '11' });
     await createPlacement(db, { bookmarkId, sourceId: old.sourceId, externalId: '12' });
 
-    await opsService.enqueueUpdateOps(db, bookmarkId, 'New title');
+    await opsService.enqueueUpdateOps(db, [{ bookmarkId, title: 'New title' }]);
     await opsService.enqueueRemoveOps(db, [bookmarkId]);
     await opsService.enqueueCreateOps(
       db,
@@ -112,7 +112,7 @@ describe('enqueueing', () => {
     await createPlacement(db, { bookmarkId, sourceId: xSource!.id });
 
     await opsService.enqueueRemoveOps(db, [bookmarkId]);
-    await opsService.enqueueUpdateOps(db, bookmarkId, 'New title');
+    await opsService.enqueueUpdateOps(db, [{ bookmarkId, title: 'New title' }]);
     await opsService.enqueueCreateOps(db, { id: bookmarkId, url: 'https://a.example/', title: 'A' });
 
     assert.deepEqual(await readOpStatuses(), []);
@@ -203,7 +203,7 @@ describe('acking', () => {
 
     await createPlacement(db, { bookmarkId, sourceId: work.sourceId, externalId: '10', title: 'Old' });
 
-    await opsService.enqueueUpdateOps(db, bookmarkId, 'New');
+    await opsService.enqueueUpdateOps(db, [{ bookmarkId, title: 'New' }]);
     await opsService.enqueueCreateOps(db, { id: await createBookmark(db), url: 'https://a.example/', title: 'A' });
 
     const [updateOp, createOp] = (await work.pullOps()).ops;
@@ -385,7 +385,7 @@ describe('acking', () => {
 
     await createPlacement(db, { bookmarkId, sourceId: work.sourceId, externalId: '10', title: 'Old' });
 
-    await opsService.enqueueUpdateOps(db, bookmarkId, 'New');
+    await opsService.enqueueUpdateOps(db, [{ bookmarkId, title: 'New' }]);
 
     const [updateOp] = (await work.pullOps()).ops;
 

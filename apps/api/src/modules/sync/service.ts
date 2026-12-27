@@ -117,6 +117,13 @@ export function createSyncService({ db, ...copyWriterDeps }: SyncServiceDeps) {
 
             break;
           case 'removed':
+            await opsService.repeatSkippedCreateOp(
+              transaction,
+              deviceId,
+              knownPlacement.id,
+              new Date(syncEvent.occurredAt),
+            );
+
             await copyWriter.removeCopies([knownPlacement]);
 
             break;
@@ -141,7 +148,10 @@ export function createSyncService({ db, ...copyWriterDeps }: SyncServiceDeps) {
 
       // Another URL means that the node isn't what the op asked for.
       if (createOp && isSameBookmark(createOp.payload.url!, browserCopy.url)) {
-        await applyCreatedByOp(browserCopy, createOp);
+        // The ack came first, and the title may have changed since.
+        const currentTitle = knownPlacement?.title ?? browserCopy.title;
+
+        await applyCreatedByOp({ ...browserCopy, title: currentTitle }, createOp);
 
         return;
       }
@@ -200,13 +210,13 @@ export function createSyncService({ db, ...copyWriterDeps }: SyncServiceDeps) {
       if (!isEcho && decideTitle(occurredAt, titleUpdatedAt) === 'event') {
         await bookmarksService.setTitleFromSource(transaction, bookmarkId, newTitle, occurredAt);
 
-        await opsService.enqueueUpdateOps(transaction, bookmarkId, newTitle);
+        await opsService.enqueueUpdateOps(transaction, [{ bookmarkId, title: newTitle }]);
 
         return;
       }
 
       // The browser has to take the newer title, unless that is on its way already.
-      await opsService.enqueueUpdateOps(transaction, bookmarkId, bookmarkTitle, placementId);
+      await opsService.enqueueUpdateOps(transaction, [{ bookmarkId, title: bookmarkTitle, onlyPlacementId: placementId }]);
     }
 
     /** Records a browser's copy, or drops it when its URL isn't one this tool manages. */
@@ -225,6 +235,13 @@ export function createSyncService({ db, ...copyWriterDeps }: SyncServiceDeps) {
       const copyToPlace = { browserCopy, normalizedUrl: normalizedUrl.key, savedAt };
 
       if (!knownPlacement) {
+        const removeOps = await opsService.findRemoveOps(transaction, deviceId, [browserCopy.nodeId]);
+
+        // The app removed it while this event was on its way.
+        if (removeOps.some((removeOp) => !removeOp.isWaiting)) {
+          return;
+        }
+
         await copyWriter.placeNewCopies([copyToPlace]);
 
         return;

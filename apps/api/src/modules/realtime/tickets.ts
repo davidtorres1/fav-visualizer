@@ -40,6 +40,7 @@ export function createTicketsService({ db, clock }: { db: Db; clock: Clock }) {
       const [redeemedTicket] = await db<{ deviceId: string | null; sessionHash: Buffer | null }[]>`
         update ws_tickets set used_at = ${currentTime}
         where ticket_hash = ${hashSecret(ticket)} and used_at is null and expires_at > ${currentTime}
+          and not exists (select 1 from devices d where d.id = device_id and d.revoked_at is not null)
         returning device_id, session_hash`;
 
       if (!redeemedTicket) {

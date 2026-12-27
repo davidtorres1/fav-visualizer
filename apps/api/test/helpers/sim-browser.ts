@@ -79,6 +79,17 @@ export function createSimBrowser(testApp: { app: App; clock: FakeClock }, seeded
     return { opId: op.id, status: 'applied' };
   }
 
+  /** Changes a node, and reports all of it, as the extension does. */
+  function editNode(url: string, changedFields: Partial<SnapshotNode>) {
+    clock.advance(1_000);
+
+    const editedNode = { ...nodes.get(findNodeId(url))!, ...changedFields };
+
+    nodes.set(editedNode.nodeId, editedNode);
+
+    outbox.push(simDevice.changed(editedNode));
+  }
+
   const simBrowser = {
     ...simDevice,
 
@@ -99,23 +110,23 @@ export function createSimBrowser(testApp: { app: App; clock: FakeClock }, seeded
     },
 
     rename(url: string, title: string) {
-      clock.advance(1_000);
-
-      const nodeId = findNodeId(url);
-
-      nodes.set(nodeId, { ...nodes.get(nodeId)!, title });
-
-      outbox.push(simDevice.changed({ nodeId, title }));
+      editNode(url, { title });
     },
 
     changeUrl(oldUrl: string, url: string) {
+      editNode(oldUrl, { url });
+    },
+
+    move(url: string, parentNodeId: string) {
       clock.advance(1_000);
 
-      const nodeId = findNodeId(oldUrl);
+      const movedNode = { ...nodes.get(findNodeId(url))!, parentNodeId, folderPath: FOLDERS[parentNodeId]! };
 
-      nodes.set(nodeId, { ...nodes.get(nodeId)!, url });
+      nodes.set(movedNode.nodeId, movedNode);
 
-      outbox.push(simDevice.changed({ nodeId, url }));
+      outbox.push(
+        simDevice.moved({ nodeId: movedNode.nodeId, parentNodeId, folderPath: movedNode.folderPath }),
+      );
     },
 
     delete(url: string) {

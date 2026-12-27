@@ -58,6 +58,11 @@ export function createAuthService({ config, db, clock, notifier }: AuthServiceDe
       });
     },
 
+    /** The hashes among these whose session hasn't ended. */
+    async listActiveSessions(sessionHashes: Buffer[]): Promise<Buffer[]> {
+      return sessions.listActive(sessionHashes, clock.now());
+    },
+
     /** Returns the session's hash. Throws `UNAUTHENTICATED` unless the cookie value belongs to a live session. */
     async requireSession(sessionSecret: string | undefined): Promise<Buffer> {
       const sessionHash = sessionSecret === undefined ? null : hashSecret(sessionSecret);

@@ -5,6 +5,8 @@ import { WebSocket } from 'ws';
 /** Long enough for a message that shouldn't come to arrive anyway. */
 const QUIET_MS = 150;
 
+const LONGEST_CLOSE_MS = 5_000;
+
 /** A client on a real socket. Rejects with the status code if the server refuses it. */
 export async function openTestSocket(wsUrl: string) {
   const socket = new WebSocket(wsUrl);
@@ -15,10 +17,10 @@ export async function openTestSocket(wsUrl: string) {
     receivedMessages.push(JSON.parse(rawMessage.toString()) as ServerMessage);
   });
 
-  const closed = new Promise<{ code: number; reason: string }>((resolve) => {
-    socket.on('close', (code, reason) => {
-      resolve({ code, reason: reason.toString() });
-    });
+  let closeReport: { code: number; reason: string } | undefined;
+
+  socket.on('close', (code, reason) => {
+    closeReport = { code, reason: reason.toString() };
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -35,7 +37,21 @@ export async function openTestSocket(wsUrl: string) {
 
   return {
     socket,
-    closed,
+
+    /** How the server closed it. Fails when it doesn't. */
+    waitForClose: async () => {
+      const deadline = Date.now() + LONGEST_CLOSE_MS;
+
+      while (!closeReport) {
+        if (Date.now() > deadline) {
+          throw new Error('The socket is still open');
+        }
+
+        await sleepMs(20);
+      }
+
+      return closeReport;
+    },
 
     /** What came since the last call, once nothing more comes. */
     async takeMessages(): Promise<ServerMessage[]> {

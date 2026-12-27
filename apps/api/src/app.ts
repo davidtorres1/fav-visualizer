@@ -106,7 +106,7 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   const ticketsService = createTicketsService(appDeps);
 
-  const hub = createHub(appDeps);
+  const hub = createHub({ ...appDeps, authService, devicesService });
 
   await app.register(realtimePlugin, { hub });
 

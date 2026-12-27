@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DeviceList, ErrorEnvelope } from '@fav/shared';
 import { buildTestApp } from '../../../test/helpers/app.ts';
+import { asOwnerOf } from '../../../test/helpers/test-db.ts';
 import { respondAfterLockWait } from '../../../test/helpers/locked-writes.ts';
 import { createDevice, createSession } from '../../../test/helpers/seed.ts';
 import { createSimDevice } from '../../../test/helpers/sim-device.ts';
@@ -124,4 +125,32 @@ test('the list counts what waits and what failed, per browser', async () => {
     [1, 1],
     [3, 0],
   ]);
+});
+
+test('a snapshot part that was on its way leaves nothing behind', async () => {
+  const work = await pairSimDevice();
+
+  await asOwnerOf(db, (owner) => owner`
+    create function revoke_first() returns trigger language plpgsql as $$
+    begin
+      update devices set revoked_at = now() where id = new.id;
+      return new;
+    end $$`);
+
+  // Recording the call is the last step of its authentication.
+  await asOwnerOf(db, (owner) => owner`
+    create trigger revoke_first after update of last_seen_at on devices
+    for each row execute function revoke_first()`);
+
+  const partResponse = await work.postSnapshotPart({
+    snapshotId: '0190b6c4-7e3a-7c1d-8f2e-123456789abd',
+    part: 1,
+    totalParts: 2,
+    nodes: [work.node({ nodeId: '1', url: 'https://a.example/' })],
+  });
+
+  await asOwnerOf(db, (owner) => owner`drop trigger revoke_first on devices`);
+
+  assert.equal(partResponse.json<ErrorEnvelope>().error.code, 'DEVICE_REVOKED');
+  assert.equal((await countRows(work.deviceId)).staged, 0);
 });

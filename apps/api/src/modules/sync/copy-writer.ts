@@ -41,6 +41,17 @@ export function createCopyWriter(
 
   const changedBookmarkIds = new Set<string>();
 
+  /** The nodes that the app is about to remove. */
+  async function findLeavingNodeIds(copiesToPlace: CopyToPlace[]): Promise<Set<string>> {
+    const removeOps = await opsService.findRemoveOps(
+      transaction,
+      deviceId,
+      copiesToPlace.map(({ browserCopy }) => browserCopy.nodeId),
+    );
+
+    return new Set(removeOps.filter(({ isWaiting }) => isWaiting).map(({ nodeId }) => nodeId));
+  }
+
   const copyWriter = {
     /** Remembers bookmarks whose copies or fields changed, for `announceChanges`. */
     noteChanges(bookmarkIds: string[]) {
@@ -62,19 +73,11 @@ export function createCopyWriter(
      * bring it back.
      */
     async placeNewCopies(copiesToPlace: CopyToPlace[]): Promise<number> {
-      const removeOps = await opsService.findRemoveOps(
-        transaction,
-        deviceId,
-        copiesToPlace.map(({ browserCopy }) => browserCopy.nodeId),
-      );
-
-      const leavingNodeIds = new Set(removeOps.filter(({ isWaiting }) => isWaiting).map(({ nodeId }) => nodeId));
+      const leavingNodeIds = await findLeavingNodeIds(copiesToPlace);
 
       const stayingCopies = copiesToPlace.filter(({ browserCopy }) => !leavingNodeIds.has(browserCopy.nodeId));
 
-      const placedBookmarkIds = await copyWriter.placeCopies(stayingCopies);
-
-      await opsService.skipCreateOps(transaction, deviceId, placedBookmarkIds);
+      await copyWriter.placeCopies(stayingCopies);
 
       return stayingCopies.length;
     },
@@ -82,9 +85,8 @@ export function createCopyWriter(
     /**
      * Records copies and links each to the bookmark of its URL, adding or
      * restoring that bookmark when the rules say so. Node ids must be unique.
-     * Returns the bookmarks' ids.
      */
-    async placeCopies(copiesToPlace: CopyToPlace[]): Promise<string[]> {
+    async placeCopies(copiesToPlace: CopyToPlace[]) {
       const knownBookmarks = await bookmarksService.findStatesByUrl(
         transaction,
         copiesToPlace.map((copyToPlace) => copyToPlace.normalizedUrl),
@@ -137,11 +139,18 @@ export function createCopyWriter(
 
       await opsService.enqueueRemoveOpsForNodes(transaction, sourceId, nodeIdsToRemove);
 
-      const placedBookmarkIds = [...new Set(newPlacements.map((newPlacement) => newPlacement.bookmarkId))];
+      copyWriter.noteChanges(newPlacements.map((newPlacement) => newPlacement.bookmarkId));
 
-      copyWriter.noteChanges(placedBookmarkIds);
+      const leavingNodeIds = await findLeavingNodeIds(copiesToPlace);
 
-      return placedBookmarkIds;
+      // The browser has these now, so adding them would make a second copy.
+      const keptPlacements = newPlacements.filter(({ nodeId }) => !leavingNodeIds.has(nodeId));
+
+      await opsService.skipCreateOps(
+        transaction,
+        deviceId,
+        keptPlacements.map((keptPlacement) => keptPlacement.bookmarkId),
+      );
     },
 
     /** Forgets copies the browser no longer has. */

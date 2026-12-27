@@ -3,10 +3,12 @@ import type { AddressInfo } from 'node:net';
 import { after, describe, test } from 'node:test';
 import type { BookmarkDetail, ErrorEnvelope, WsTicketResponse } from '@fav/shared';
 import { buildTestApp } from '../../../test/helpers/app.ts';
+import { asOwnerOf } from '../../../test/helpers/test-db.ts';
 import { createBookmark, createDevice, createPlacement, createSession } from '../../../test/helpers/seed.ts';
 import { createSimDevice } from '../../../test/helpers/sim-device.ts';
 import { openTestSocket } from '../../../test/helpers/test-socket.ts';
 import { newId } from '../../lib/ids.ts';
+import { hashSecret } from '../../lib/secrets.ts';
 import { SESSION_COOKIE } from '../../plugins/auth.ts';
 import { createNotifier } from './notifier.ts';
 
@@ -60,6 +62,15 @@ async function connectDevice() {
   );
 
   return { ...seededDevice, ...createSimDevice(testApp, seededDevice), ...testSocket };
+}
+
+/** Breaks the connection that hears the announcements. The hub makes a new one after a short pause. */
+async function stopListening() {
+  const stoppedListeners = await db`
+    select pg_terminate_backend(pid) from pg_stat_activity
+    where datname = current_database() and query ilike 'listen%'`;
+
+  assert.equal(stoppedListeners.length, 1);
 }
 
 describe('tickets', () => {
@@ -131,18 +142,18 @@ describe('messages from clients', () => {
 
   test('anything else closes the socket', async () => {
     for (const badMessage of ['hello', '{"type":"ops_available"}', 'null', Buffer.from('{"type":"ping"}')]) {
-      const { socket, closed } = await connectWeb();
+      const { socket, waitForClose } = await connectWeb();
 
       socket.send(badMessage);
 
-      assert.equal((await closed).code, 1008);
+      assert.equal((await waitForClose()).code, 1008);
     }
 
     const chattyClient = await connectWeb();
 
     chattyClient.socket.send('x'.repeat(2_000));
 
-    assert.equal((await chattyClient.closed).code, 1009);
+    assert.equal((await chattyClient.waitForClose()).code, 1009);
   });
 });
 
@@ -282,11 +293,7 @@ describe('announcements', () => {
   test('after the database connection was lost, everyone is told to look again', async () => {
     const [work, web] = [await connectDevice(), await connectWeb()];
 
-    const stoppedListeners = await db`
-      select pg_terminate_backend(pid) from pg_stat_activity
-      where datname = current_database() and query ilike 'listen%'`;
-
-    assert.equal(stoppedListeners.length, 1);
+    await stopListening();
 
     // It listens again after a short pause.
     for (let attempt = 0; attempt < 50; attempt++) {
@@ -310,7 +317,7 @@ describe('closing', () => {
 
     await callAsWeb('DELETE', `/v1/devices/${work.deviceId}`);
 
-    assert.equal((await work.closed).code, 1008);
+    assert.equal((await work.waitForClose()).code, 1008);
     assert.deepEqual(await home.takeMessages(), []);
     assert.deepEqual(await web.takeMessages(), [
       { type: 'devices_changed' },
@@ -325,10 +332,126 @@ describe('closing', () => {
 
     await app.inject({ method: 'POST', url: '/v1/auth/logout', cookies: otherCookies });
 
-    assert.equal((await otherWeb.closed).code, 1008);
+    assert.equal((await otherWeb.waitForClose()).code, 1008);
 
     web.socket.send('{"type":"ping"}');
 
     assert.deepEqual(await web.takeMessages(), [{ type: 'pong' }]);
   });
+
+  test('a browser disconnected or a login ended while its socket opens does not keep it', async () => {
+    const [work, home] = [await createDevice(db), await createDevice(db)];
+
+    const [workTicket, homeTicket] = [
+      await newTicket({ headers: { authorization: `Bearer ${work.deviceToken}` } }),
+      await newTicket({ headers: { authorization: `Bearer ${home.deviceToken}` } }),
+    ];
+
+    await callAsWeb('DELETE', `/v1/devices/${work.deviceId}`);
+
+    await assert.rejects(connect(workTicket), /Refused with 401/);
+
+    // After the ticket was used, and before the hub knew the socket.
+    await asOwnerOf(db, (owner) => owner`
+      create function revoke_on_redeem() returns trigger language plpgsql as $$
+      begin
+        update devices set revoked_at = now() where id = new.device_id;
+        return new;
+      end $$`);
+
+    await asOwnerOf(db, (owner) => owner`create trigger revoke_on_redeem before update on ws_tickets for each row execute function revoke_on_redeem()`);
+
+    const lateSocket = await connect(homeTicket);
+
+    await asOwnerOf(db, (owner) => owner`drop trigger revoke_on_redeem on ws_tickets`);
+
+    assert.equal((await lateSocket.waitForClose()).code, 1008);
+  });
+
+  test('after listening again, sockets of browsers and logins that ended meanwhile are closed', async () => {
+    const endedCookies = { [SESSION_COOKIE]: await createSession(db) };
+
+    const [work, web, endedWeb] = [
+      await connectDevice(),
+      await connectWeb(),
+      await connect(await newTicket({ cookies: endedCookies })),
+    ];
+
+    // As another process would while this one can't listen.
+    await db`update devices set revoked_at = now() where id = ${work.deviceId}`;
+    await db`delete from sessions where id_hash = ${hashSecret(endedCookies[SESSION_COOKIE])}`;
+
+    await stopListening();
+
+    assert.equal((await work.waitForClose()).code, 1008);
+    assert.equal((await endedWeb.waitForClose()).code, 1008);
+
+    web.socket.send('{"type":"ping"}');
+
+    assert.ok((await web.takeMessages()).some(({ type }) => type === 'pong'));
+  });
+});
+
+test('hundreds of browsers can be told about new ops', async () => {
+  const work = await connectDevice();
+
+  const deviceIds = [...Array.from({ length: 400 }, newId), work.deviceId];
+
+  await createNotifier().notify(db, { type: 'ops_available', deviceIds });
+
+  assert.deepEqual(await work.takeMessages(), [{ type: 'ops_available' }]);
+});
+
+test('an op that a browser’s own bookmark makes unnecessary changes its count', async () => {
+  const [work, web] = [await connectDevice(), await connectWeb()];
+
+  await callAsWeb('POST', '/v1/bookmarks', { url: 'https://both.example/' });
+
+  await web.takeMessages();
+
+  await work.sendEvents(work.created({ nodeId: '70', url: 'https://both.example/' }));
+
+  assert.ok((await web.takeMessages()).some(({ type }) => type === 'devices_changed'));
+});
+
+test('renaming a browser is announced, and an ack that changes nothing is not', async () => {
+  const [work, web] = [await connectDevice(), await connectWeb()];
+
+  await callAsWeb('PATCH', `/v1/devices/${work.deviceId}`, { name: 'Renamed' });
+
+  assert.deepEqual(await web.takeMessages(), [{ type: 'devices_changed' }]);
+
+  assert.equal((await callAsWeb('PATCH', `/v1/devices/${newId()}`, { name: 'Nobody' })).statusCode, 404);
+
+  await work.ackOps({ opId: 999_999, status: 'applied' });
+
+  assert.deepEqual(await web.takeMessages(), []);
+});
+
+test('a client that never answers does not hold up the shutdown', async () => {
+  const closingApp = await buildTestApp();
+
+  await closingApp.app.listen({ host: '127.0.0.1', port: 0 });
+
+  const { port } = closingApp.app.server.address() as AddressInfo;
+
+  const ticketResponse = await closingApp.app.inject({
+    method: 'POST',
+    url: '/v1/ws-ticket',
+    cookies: { [SESSION_COOKIE]: await createSession(closingApp.db) },
+  });
+
+  const { socket } = await openTestSocket(
+    `ws://127.0.0.1:${port}/v1/ws?ticket=${ticketResponse.json<WsTicketResponse>().ticket}`,
+  );
+
+  socket.pause();
+
+  const closingStartedAt = Date.now();
+
+  await closingApp.app.close();
+
+  socket.terminate();
+
+  assert.ok(Date.now() - closingStartedAt < 5_000);
 });

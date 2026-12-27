@@ -1,4 +1,5 @@
 import type { Db } from '../../db/client.ts';
+import { chunkList } from '../../lib/chunk-list.ts';
 
 export const REALTIME_CHANNEL = 'fav_events';
 
@@ -13,7 +14,7 @@ export type RealtimeEvent =
   | { type: 'session_ended'; sessionHash: string };
 
 /** PostgreSQL refuses payloads of 8,000 bytes, and the transaction with them. */
-const MAX_LISTED_IDS = 150;
+export const MAX_LISTED_IDS = 150;
 
 export type Notifier = ReturnType<typeof createNotifier>;
 
@@ -21,12 +22,22 @@ export type Notifier = ReturnType<typeof createNotifier>;
 export function createNotifier() {
   return {
     async notify(transaction: Db, realtimeEvent: RealtimeEvent) {
-      const sentEvent =
-        realtimeEvent.type === 'bookmarks_changed' && realtimeEvent.ids.length > MAX_LISTED_IDS
-          ? { ...realtimeEvent, ids: [] }
-          : realtimeEvent;
-
-      await transaction`select pg_notify(${REALTIME_CHANNEL}, ${JSON.stringify(sentEvent)})`;
+      for (const sentEvent of fitPayloads(realtimeEvent)) {
+        await transaction`select pg_notify(${REALTIME_CHANNEL}, ${JSON.stringify(sentEvent)})`;
+      }
     },
   };
+}
+
+function fitPayloads(realtimeEvent: RealtimeEvent): RealtimeEvent[] {
+  if (realtimeEvent.type === 'bookmarks_changed' && realtimeEvent.ids.length > MAX_LISTED_IDS) {
+    return [{ ...realtimeEvent, ids: [] }];
+  }
+
+  // Every browser has to be named, so these take several.
+  if (realtimeEvent.type === 'ops_available') {
+    return chunkList(realtimeEvent.deviceIds, MAX_LISTED_IDS).map((deviceIds) => ({ ...realtimeEvent, deviceIds }));
+  }
+
+  return [realtimeEvent];
 }

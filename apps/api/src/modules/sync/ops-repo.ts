@@ -24,6 +24,13 @@ export interface RemoveOpRow {
   isWaiting: boolean;
 }
 
+/** A title that copies of a bookmark should get: all, or only one. */
+export interface TitleUpdate {
+  bookmarkId: string;
+  title: string;
+  onlyPlacementId?: string;
+}
+
 /** A browser the app can write to. */
 export interface TargetDevice {
   deviceId: string;
@@ -138,35 +145,64 @@ export function opsRepo(db: Db) {
         values (${deviceId}, 'update', ${bookmarkId}, ${db.json({ nodeId, title })})`;
     },
 
-    async insertCreateOp(deviceId: string, bookmarkId: string, payload: OpPayload) {
+    async insertCreateOp(deviceId: string, bookmarkId: string, payload: OpPayload, currentTime: Date) {
       await db`
-        insert into sync_ops (device_id, type, bookmark_id, payload)
-        values (${deviceId}, 'create', ${bookmarkId}, ${db.json({ ...payload })})`;
+        insert into sync_ops (device_id, type, bookmark_id, payload, created_at)
+        values (${deviceId}, 'create', ${bookmarkId}, ${db.json({ ...payload })}, ${currentTime})`;
+    },
+
+    /**
+     * Asks again for a copy that was skipped because of this placement, if the user
+     * removed that before the app asked. A new op: the browser may be past the old
+     * one. Returns whether there was one.
+     */
+    async repeatSkippedCreateOp(deviceId: string, placementId: string, removedAt: Date): Promise<boolean> {
+      const { count } = await db`
+        insert into sync_ops (device_id, type, bookmark_id, payload, created_at)
+        select skipped.device_id, 'create', skipped.bookmark_id, skipped.payload, skipped.created_at
+        from placements removed
+        join bookmarks b on b.id = removed.bookmark_id and b.status = 'active'
+        join sync_ops skipped on skipped.bookmark_id = b.id
+        where removed.id = ${placementId}
+          and skipped.device_id = ${deviceId} and skipped.type = 'create' and skipped.status = 'skipped'
+          and skipped.created_at > ${removedAt}
+          and not exists (
+            select 1 from placements other
+            where other.source_id = removed.source_id and other.bookmark_id = b.id and other.id <> removed.id
+          )
+          and not exists (
+            select 1 from sync_ops waiting
+            where waiting.device_id = ${deviceId} and waiting.bookmark_id = b.id
+              and waiting.type = 'create' and waiting.status = 'pending'
+          )
+        order by skipped.id desc
+        limit 1`;
+
+      return count > 0;
     },
 
     /**
      * One `update` per placement in a source of these kinds, or only for the node
      * of `onlyPlacementId`. Not for those that have the title, or will once the
-     * browser did what is waiting.
+     * browser did what is waiting. All in one statement: a snapshot can bring thousands.
      */
-    async insertUpdateOps(
-      bookmarkId: string,
-      title: string,
-      sourceKinds: SourceKind[],
-      onlyPlacementId: string | null = null,
-    ): Promise<string[]> {
+    async insertUpdateOps(titleUpdates: TitleUpdate[], sourceKinds: SourceKind[]): Promise<string[]> {
       const targetDevices = await db<{ deviceId: string }[]>`
         with new_ops as (
           insert into sync_ops (device_id, type, bookmark_id, payload)
-          select d.id, 'update', p.bookmark_id, jsonb_build_object('nodeId', p.external_id, 'title', ${title}::text)
-          from placements p
+          select d.id, 'update', p.bookmark_id, jsonb_build_object('nodeId', p.external_id, 'title', wanted.title)
+          from unnest(
+            ${titleUpdates.map(({ bookmarkId }) => bookmarkId)}::uuid[],
+            ${titleUpdates.map(({ title }) => title)}::text[],
+            ${titleUpdates.map(({ onlyPlacementId }) => onlyPlacementId ?? null)}::uuid[]
+          ) as wanted (bookmark_id, title, placement_id)
+          join placements p on p.bookmark_id = wanted.bookmark_id
           join sources s on s.id = p.source_id
           join devices d on d.id = s.device_id
-          where p.bookmark_id = ${bookmarkId}
-            and (${onlyPlacementId}::uuid is null or p.id = ${onlyPlacementId})
+          where (wanted.placement_id is null or p.id = wanted.placement_id)
             and s.kind = any(${sourceKinds}::text[])
             and d.revoked_at is null
-            and ${title} is distinct from coalesce(
+            and wanted.title is distinct from coalesce(
               (select waiting.payload ->> 'title' from sync_ops waiting
                where waiting.device_id = d.id and waiting.type = 'update' and waiting.status = 'pending'
                  and waiting.payload ->> 'nodeId' = p.external_id
@@ -254,12 +290,17 @@ export function opsRepo(db: Db) {
       return ackedOp ?? null;
     },
 
-    /** For bookmarks the browser turns out to have: adding them would make a second copy. */
-    async skipCreateOps(deviceId: string, bookmarkIds: string[], currentTime: Date) {
-      await db`
+    /**
+     * For bookmarks the browser turns out to have: adding them would make a
+     * second copy. Returns how many there were.
+     */
+    async skipCreateOps(deviceId: string, bookmarkIds: string[], currentTime: Date): Promise<number> {
+      const { count } = await db`
         update sync_ops set status = 'skipped', acked_at = ${currentTime}
         where device_id = ${deviceId} and type = 'create' and status = 'pending'
           and bookmark_id = any(${bookmarkIds}::uuid[])`;
+
+      return count;
     },
 
     /** The ones among `opIds` that belong to the device. */
@@ -323,10 +364,15 @@ export function opsRepo(db: Db) {
       return deletedPlacement?.bookmarkId ?? null;
     },
 
+    /** Returns the placement, and the title its bookmark has. Null if there is no such copy. */
     async setPlacementTitle(sourceId: string, nodeId: string, title: string, currentTime: Date) {
-      await db`
-        update placements set title = ${title}, updated_at = ${currentTime}
-        where source_id = ${sourceId} and external_id = ${nodeId}`;
+      const [renamedPlacement] = await db<{ id: string; bookmarkId: string; bookmarkTitle: string }[]>`
+        update placements p set title = ${title}, updated_at = ${currentTime}
+        from bookmarks b
+        where p.source_id = ${sourceId} and p.external_id = ${nodeId} and b.id = p.bookmark_id
+        returning p.id, p.bookmark_id, b.title as bookmark_title`;
+
+      return renamedPlacement ?? null;
     },
   };
 }

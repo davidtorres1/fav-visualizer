@@ -30,7 +30,17 @@ export function createSnapshotService({ db, ...copyWriterDeps }: CopyWriterDeps 
       const browserCopies = toBrowserCopies(snapshotPart);
 
       if (part < totalParts) {
-        await db.begin((transaction) => stagePart(transaction, deviceId, snapshotPart, browserCopies));
+        // Another snapshot of this browser may be ending, and lock the same rows in another order.
+        await withTxRetry(() =>
+          db.begin(async (transaction) => {
+            // Disconnected since the request was authenticated. Nothing would delete the part.
+            if (!(await syncRepo(transaction).holdDevice(deviceId))) {
+              throw deviceRevoked();
+            }
+
+            await stagePart(transaction, deviceId, snapshotPart, browserCopies);
+          }),
+        );
 
         return { isDone: false, response: { received: browserCopies.length } };
       }
@@ -45,7 +55,7 @@ export function createSnapshotService({ db, ...copyWriterDeps }: CopyWriterDeps 
 
           // Disconnected since the request was authenticated.
           if (sourceId === null) {
-            throw new AppError('DEVICE_REVOKED', 401, 'This browser was disconnected. Pair it again to keep syncing.');
+            throw deviceRevoked();
           }
 
           // A finished snapshot is remembered like an event. Without that, a resent
@@ -165,15 +175,18 @@ export function createSnapshotService({ db, ...copyWriterDeps }: CopyWriterDeps 
 
     await copyWriter.placeCopies(changedCopies);
 
-    for (const [bookmarkId, newTitle] of newTitles) {
-      await bookmarksService.setUndatedTitleFromSource(transaction, bookmarkId, newTitle);
+    const titleEdits = [...newTitles].map(([bookmarkId, title]) => ({ bookmarkId, title }));
 
-      await opsService.enqueueUpdateOps(transaction, bookmarkId, newTitle);
-    }
+    await bookmarksService.setUndatedTitlesFromSource(transaction, titleEdits);
 
-    for (const { id, bookmarkId, bookmarkTitle } of losingPlacements) {
-      await opsService.enqueueUpdateOps(transaction, bookmarkId, bookmarkTitle, id);
-    }
+    await opsService.enqueueUpdateOps(transaction, [
+      ...titleEdits,
+      ...losingPlacements.map(({ id, bookmarkId, bookmarkTitle }) => ({
+        bookmarkId,
+        title: bookmarkTitle,
+        onlyPlacementId: id,
+      })),
+    ]);
 
     const removedPlacements = [...unseenPlacements.values()];
 
@@ -185,6 +198,10 @@ export function createSnapshotService({ db, ...copyWriterDeps }: CopyWriterDeps 
 
     return { created: createdCount, updated: changedCopies.length, removed: removedPlacements.length };
   }
+}
+
+function deviceRevoked() {
+  return new AppError('DEVICE_REVOKED', 401, 'This browser was disconnected. Pair it again to keep syncing.');
 }
 
 /** Exactly parts 1 to `totalParts`. Only the last may be empty: a browser without bookmarks. */

@@ -73,6 +73,14 @@ export function devicesRepo(db: Db) {
       return renamedDevice ?? null;
     },
 
+    /** The ones among `deviceIds` that aren't revoked. */
+    async listConnected(deviceIds: string[]): Promise<string[]> {
+      const connectedDevices = await db<{ id: string }[]>`
+        select id from devices where id = any(${deviceIds}::uuid[]) and revoked_at is null`;
+
+      return connectedDevices.map((connectedDevice) => connectedDevice.id);
+    },
+
     /** Keeps the first revoke time. False if there's no such device. */
     async revoke(deviceId: string, currentTime: Date): Promise<boolean> {
       const revokedDevices = await db`

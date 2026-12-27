@@ -1,10 +1,19 @@
 import { ClientMessage, type ServerMessage } from '@fav/shared';
 import type { FastifyBaseLogger } from 'fastify';
+import { setTimeout as sleepMs } from 'node:timers/promises';
 import { Value } from 'typebox/value';
 import type { WebSocket } from 'ws';
 import type { DbPool } from '../../db/client.ts';
+import type { AuthService } from '../auth/service.ts';
+import type { DevicesService } from '../devices/service.ts';
 import { REALTIME_CHANNEL, type RealtimeEvent } from './notifier.ts';
 import type { Caller } from './tickets.ts';
+
+/** A client that never reads would otherwise fill the memory with what waits for it. */
+const MAX_UNREAD_BYTES = 1_048_576;
+
+/** How long the app's start waits for the database. */
+const START_PATIENCE_MS = 3_000;
 
 /** Clients ping every 20 s. After three missed ones, nobody is there. */
 const SILENT_SOCKET_MS = 70_000;
@@ -23,8 +32,15 @@ interface OpenSocket {
 
 export type Hub = ReturnType<typeof createHub>;
 
+export interface HubDeps {
+  db: DbPool;
+  logger: FastifyBaseLogger;
+  authService: Pick<AuthService, 'listActiveSessions'>;
+  devicesService: Pick<DevicesService, 'listConnected'>;
+}
+
 /** The sockets of this process. Forwards to them what any process announces (TD §3 "realtime"). */
-export function createHub({ db, logger }: { db: DbPool; logger: FastifyBaseLogger }) {
+export function createHub({ db, logger, authService, devicesService }: HubDeps) {
   const openSockets = new Map<WebSocket, OpenSocket>();
 
   let sweepTimer: NodeJS.Timeout | undefined;
@@ -39,7 +55,7 @@ export function createHub({ db, logger }: { db: DbPool; logger: FastifyBaseLogge
     for (const [socket, { caller }] of openSockets) {
       if (isRecipient(caller)) {
         for (const serverMessage of serverMessages) {
-          socket.send(JSON.stringify(serverMessage));
+          send(socket, serverMessage);
         }
       }
     }
@@ -50,6 +66,41 @@ export function createHub({ db, logger }: { db: DbPool; logger: FastifyBaseLogge
       if (isLeaving(caller)) {
         socket.close(POLICY_VIOLATION, closeReason);
       }
+    }
+  }
+
+  /**
+   * Closes the sockets of browsers and logins that ended without this process
+   * hearing about it: while it couldn't listen, while the socket was being
+   * opened, or because the login expired.
+   */
+  async function closeEnded(checkedSockets = [...openSockets.keys()]) {
+    const callers = checkedSockets.flatMap((socket) => openSockets.get(socket)?.caller ?? []);
+
+    if (callers.length === 0) {
+      return;
+    }
+
+    try {
+      const [activeSessions, connectedDeviceIds] = await Promise.all([
+        authService.listActiveSessions(callers.flatMap((caller) => (caller.type === 'session' ? caller.sessionHash : []))),
+        devicesService.listConnected(callers.flatMap((caller) => (caller.type === 'device' ? caller.deviceId : []))),
+      ]);
+
+      const allowedKeys = new Set([
+        ...connectedDeviceIds,
+        ...activeSessions.map((sessionHash) => sessionHash.toString('hex')),
+      ]);
+
+      for (const socket of checkedSockets) {
+        const caller = openSockets.get(socket)?.caller;
+
+        if (caller && !allowedKeys.has(toCallerKey(caller))) {
+          socket.close(POLICY_VIOLATION, 'No longer connected or logged in');
+        }
+      }
+    } catch (checkError) {
+      logger.warn({ err: checkError }, 'open sockets could not be checked; trying again soon');
     }
   }
 
@@ -95,6 +146,8 @@ export function createHub({ db, logger }: { db: DbPool; logger: FastifyBaseLogge
   /** Also after a lost connection to the database, when events may have been missed. */
   function handleListening() {
     if (hasListenedBefore) {
+      void closeEnded();
+
       sendTo((caller) => caller.type === 'device', { type: 'ops_available' });
       sendTo(isWebSession, { type: 'bookmarks_changed', ids: [] }, { type: 'devices_changed' });
     }
@@ -132,11 +185,24 @@ export function createHub({ db, logger }: { db: DbPool; logger: FastifyBaseLogge
             socket.terminate();
           }
         }
+
+        void closeEnded();
       }, SWEEP_EVERY_MS);
 
       sweepTimer.unref();
 
-      await listen();
+      // A database that accepts connections but doesn't answer must not hold up the start.
+      const isListening = await Promise.race([
+        listen().then(() => true),
+        sleepMs(START_PATIENCE_MS, false, { ref: false }),
+      ]);
+
+      if (!isListening) {
+        logger.warn('realtime events are off until the database answers');
+
+        // Once it does, clients that connected meanwhile have to look again.
+        hasListenedBefore = true;
+      }
     },
 
     stop() {
@@ -165,11 +231,26 @@ export function createHub({ db, logger }: { db: DbPool; logger: FastifyBaseLogge
           return;
         }
 
-        socket.send(JSON.stringify({ type: 'pong' } satisfies ServerMessage));
+        send(socket, { type: 'pong' });
       });
+
+      void closeEnded([socket]);
     },
   };
 }
+
+function send(socket: WebSocket, serverMessage: ServerMessage) {
+  if (socket.bufferedAmount > MAX_UNREAD_BYTES) {
+    socket.terminate();
+
+    return;
+  }
+
+  socket.send(JSON.stringify(serverMessage));
+}
+
+const toCallerKey = (caller: Caller) =>
+  caller.type === 'device' ? caller.deviceId : caller.sessionHash.toString('hex');
 
 const isWebSession = (caller: Caller) => caller.type === 'session';
 

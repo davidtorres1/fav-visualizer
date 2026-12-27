@@ -62,6 +62,14 @@ export function syncRepo(db: Db) {
       return browserSource?.id ?? null;
     },
 
+    /** Until the transaction ends, the device can't be revoked. False if it is already. */
+    async holdDevice(deviceId: string): Promise<boolean> {
+      const heldDevices = await db`
+        select 1 from devices where id = ${deviceId} and revoked_at is null for share`;
+
+      return heldDevices.length > 0;
+    },
+
     async setLastSynced(sourceId: string, currentTime: Date) {
       await db`update sources set last_synced_at = ${currentTime} where id = ${sourceId}`;
     },

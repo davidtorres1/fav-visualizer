@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { after } from 'node:test';
 import { createDb, type DbPool } from '../../src/db/client.ts';
+import { waitUntil } from './wait-until.ts';
 
 /** The shared fav_test database, as the app role. Only for tests that write no permanent tables. */
 export const testDbConfig = {
@@ -72,7 +73,10 @@ export async function asOwnerOf<QueryResult>(
 }
 
 export async function dropDatabase(databaseName: string) {
-  await asOwner((ownerPool) => ownerPool`drop database if exists ${ownerPool(databaseName)} with (force)`);
+  // The owner may not stop a cleaning process of Postgres itself, which is gone soon.
+  await waitUntil(async () => {
+    await asOwner((ownerPool) => ownerPool`drop database if exists ${ownerPool(databaseName)} with (force)`);
+  });
 }
 
 /** A new, empty database owned by `fav_owner`, for migration tests. Call `drop()` when done. */

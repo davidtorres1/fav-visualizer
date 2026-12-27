@@ -165,6 +165,92 @@ describe('deleting in the app', () => {
     assert.deepEqual([work.listNodes(), home.listNodes()], [[], []]);
   });
 
+  test('a rename that only arrives after the browser removed the copy changes nothing', async () => {
+    for (const isRestored of [false, true]) {
+      const { work, bookmarkId } = await pairTwoWithPage();
+
+      const [nodeId] = work.nodeIds();
+
+      await deleteInApp(bookmarkId);
+
+      if (isRestored) {
+        await restoreInApp(bookmarkId);
+      } else {
+        await callAsWeb('DELETE', '/v1/trash');
+      }
+
+      work.rename(PAGE_URL, 'Edited');
+
+      // The op is done before that is sent.
+      await work.ackOps(...(await work.applyWaitingOps()));
+
+      await work.sync();
+
+      assert.ok(!work.nodeIds().includes(nodeId!));
+
+      await assertInStep(work);
+
+      if (!isRestored) {
+        assert.deepEqual(await listBookmarks(), []);
+      }
+
+      await db`delete from bookmarks`;
+      await db`delete from devices`;
+      await db`delete from sources`;
+    }
+  });
+
+  test('a restore is not undone by what the browser did before it, while offline', async () => {
+    const work = await pairBrowser();
+
+    work.add(PAGE_URL, 'Page');
+
+    await work.sync();
+
+    const bookmarkId = await findBookmarkId(PAGE_URL);
+
+    await deleteInApp(bookmarkId);
+
+    await work.sync();
+
+    // Not reported yet.
+    work.add(PAGE_URL, 'Page');
+    work.delete(PAGE_URL);
+
+    await restoreInApp(bookmarkId);
+    await work.sync();
+
+    assert.deepEqual(await listBookmarks(), [[PAGE_URL, 'Page', 'active', 1]]);
+
+    await assertInStep(work);
+
+    // Later, it's what the user wants.
+    work.delete(PAGE_URL);
+
+    await work.sync();
+
+    assert.deepEqual(await listBookmarks(), [[PAGE_URL, 'Page', 'trashed', 0]]);
+  });
+
+  test('a removal that failed is not taken for one that worked', async () => {
+    const { work, bookmarkId } = await pairTwoWithPage();
+
+    await deleteInApp(bookmarkId);
+
+    const [removeOp] = (await work.pullOps()).ops;
+
+    await work.ackOps({ opId: removeOp!.id, status: 'failed', error: 'No' });
+
+    await callAsWeb('DELETE', '/v1/trash');
+
+    // It's still there, and the user is using it.
+    work.rename(PAGE_URL, 'Edited');
+
+    await work.sync();
+
+    assert.deepEqual(await listBookmarks(), [[PAGE_URL, 'Edited', 'active', 1]]);
+  });
+
   test('scenario 9: two browsers on one profile, where one reports what the other did', async () => {
     const { work, home, bookmarkId } = await pairTwoWithPage();
 
@@ -378,6 +464,95 @@ describe('adding in the app', () => {
     assert.deepEqual(work.listNodes(), [[PAGE_URL, 'Mine', '1']]);
   });
 
+  test('a browser that changes a bookmark to that page gets no second copy, by event or by snapshot', async () => {
+    for (const isLost of [false, true]) {
+      const work = await pairBrowser();
+
+      work.add(OTHER_URL, 'Mine');
+
+      await work.sync();
+
+      await addInApp(PAGE_URL, 'Page');
+
+      work.changeUrl(OTHER_URL, PAGE_URL);
+
+      if (isLost) {
+        work.loseOutbox();
+
+        await work.takeSnapshot();
+      }
+
+      await work.sync();
+
+      assert.deepEqual(work.listNodes(), [[PAGE_URL, 'Mine', '1']]);
+
+      await db`delete from bookmarks`;
+      await db`delete from devices`;
+      await db`delete from sources`;
+    }
+  });
+
+  test('a copy that is about to go does not stop the one that replaces it', async () => {
+    const work = await pairBrowser();
+
+    work.add(PAGE_URL, 'Page');
+
+    await work.sync();
+
+    const bookmarkId = await findBookmarkId(PAGE_URL);
+
+    await deleteInApp(bookmarkId);
+    await restoreInApp(bookmarkId);
+
+    work.move(PAGE_URL, '2');
+    work.loseOutbox();
+
+    await work.takeSnapshot();
+    await work.sync();
+
+    assert.deepEqual(await listBookmarks(), [[PAGE_URL, 'Page', 'active', 1]]);
+
+    await assertInStep(work);
+  });
+
+  test('added by a browser for a bookmark deleted since, after its own copy had replaced the op', async () => {
+    const work = await pairBrowser();
+
+    const bookmarkId = await addInApp(PAGE_URL, 'Page');
+
+    const [createOp] = (await work.pullOps()).ops;
+
+    // Its own copy arrives first, so the server drops the op the browser is doing.
+    work.add(PAGE_URL, 'Page');
+
+    await work.flushOutbox();
+
+    await deleteInApp(bookmarkId);
+
+    const lateNode = work.node({ nodeId: '900', url: PAGE_URL, title: 'Page' });
+
+    await work.sendEvents(work.created({ ...lateNode, originOpId: createOp!.id }));
+
+    const waitingNodeIds = (await work.pullOps()).ops.map((op) => (op.type === 'remove' ? op.nodeId : op.type));
+
+    assert.ok(waitingNodeIds.includes('900'));
+  });
+
+  test('a node with another URL than its op asked for is a bookmark of its own', async () => {
+    const work = await pairBrowser();
+
+    await addInApp(PAGE_URL, 'Page');
+
+    const [createOp] = (await work.pullOps()).ops;
+
+    await work.sendEvents(work.created({ nodeId: '900', url: OTHER_URL, title: 'Other', originOpId: createOp!.id }));
+
+    assert.deepEqual(await listBookmarks(), [
+      [PAGE_URL, 'Page', 'active', 0],
+      [OTHER_URL, 'Other', 'active', 1],
+    ]);
+  });
+
   test('a late ack does not bring back a copy the user deleted', async () => {
     const { work } = await pairTwoWithPage();
 
@@ -473,6 +648,183 @@ describe('titles', () => {
     assert.deepEqual(work.listNodes(), [[PAGE_URL, 'From the app', '1']]);
   });
 
+  test('a snapshot with several of them gives each bookmark its own', async () => {
+    const { work, home } = await pairTwoWithPage();
+
+    work.add(OTHER_URL, 'Other');
+
+    await work.sync();
+
+    work.rename(PAGE_URL, 'New page');
+    work.rename(OTHER_URL, 'New other');
+    work.loseOutbox();
+
+    await work.takeSnapshot();
+    await home.sync();
+
+    assert.deepEqual(await listBookmarks(), [
+      [PAGE_URL, 'New page', 'active', 2],
+      [OTHER_URL, 'New other', 'active', 1],
+    ]);
+
+    await assertInStep(home);
+  });
+
+  test('an edit in a browser whose clock is behind loses, and is corrected there', async () => {
+    const { work, bookmarkId } = await pairTwoWithPage();
+
+    await renameInApp(bookmarkId, 'From the app');
+
+    await work.sync();
+
+    clock.advance(-60_000);
+
+    work.rename(PAGE_URL, 'Too early');
+
+    clock.advance(60_000);
+
+    await work.sync();
+
+    assert.deepEqual(work.listNodes(), [[PAGE_URL, 'From the app', '1']]);
+
+    await assertInStep(work);
+  });
+
+  test('a title that is on its way is not sent twice', async () => {
+    const { work, bookmarkId } = await pairTwoWithPage();
+
+    await renameInApp(bookmarkId, 'First');
+
+    // Loses, so it would be corrected with what is waiting already.
+    clock.advance(-60_000);
+
+    work.rename(PAGE_URL, 'Too early');
+
+    clock.advance(60_000);
+
+    await work.flushOutbox();
+
+    assert.equal((await work.pullOps()).ops.length, 1);
+  });
+
+  test('a copy made for the app while the browser saved the same page gets the newest title too', async () => {
+    const work = await pairBrowser();
+
+    work.add(PAGE_URL, 'Mine');
+
+    const bookmarkId = await addInApp(PAGE_URL, 'First');
+
+    const opResults = await work.applyWaitingOps();
+
+    await renameInApp(bookmarkId, 'Second');
+
+    await work.flushOutbox();
+    await work.ackOps(...opResults);
+    await work.sync();
+
+    assert.deepEqual(work.listNodes(), [
+      [PAGE_URL, 'Second', '1'],
+      [PAGE_URL, 'Second', '3'],
+    ]);
+
+    await assertInStep(work);
+  });
+
+  test('one meant for a node that became another bookmark is corrected', async () => {
+    const [work, home] = [await pairBrowser(), await pairBrowser()];
+
+    work.add(PAGE_URL, 'Page');
+
+    home.add(PAGE_URL, 'Page');
+    home.add(OTHER_URL, 'Other');
+
+    await work.sync();
+    await home.sync();
+
+    const bookmarkId = await findBookmarkId(PAGE_URL);
+
+    await renameInApp(bookmarkId, 'First');
+
+    work.changeUrl(PAGE_URL, OTHER_URL);
+
+    await work.flushOutbox();
+
+    const opResults = await work.applyWaitingOps();
+
+    await renameInApp(bookmarkId, 'Second');
+
+    await work.ackOps(...opResults);
+
+    for (const browser of [work, home, work]) {
+      await browser.sync();
+      await browser.takeSnapshot();
+    }
+
+    assert.deepEqual(await listBookmarks(), [
+      [PAGE_URL, 'Second', 'active', 1],
+      [OTHER_URL, 'Other', 'active', 2],
+    ]);
+    assert.deepEqual(work.listNodes(), [[OTHER_URL, 'Other', '1']]);
+  });
+
+  test('an ack that arrives after a newer title does not undo it', async () => {
+    const { work, home, bookmarkId } = await pairTwoWithPage();
+
+    await renameInApp(bookmarkId, 'First');
+
+    const opResults = await work.applyWaitingOps();
+
+    await renameInApp(bookmarkId, 'Second');
+
+    await work.ackOps(...opResults);
+    await work.sync();
+    await home.sync();
+
+    assert.deepEqual(await listBookmarks(), [[PAGE_URL, 'Second', 'active', 2]]);
+
+    for (const browser of [work, home]) {
+      assert.deepEqual(browser.listNodes(), [[PAGE_URL, 'Second', '1']]);
+
+      await assertInStep(browser);
+    }
+  });
+
+  test('a new bookmark renamed in the app before the browser reported it keeps the new title', async () => {
+    const work = await pairBrowser();
+
+    const bookmarkId = await addInApp(PAGE_URL, 'First');
+
+    await work.ackOps(...(await work.applyWaitingOps()));
+
+    await renameInApp(bookmarkId, 'Second');
+
+    await work.ackOps(...(await work.applyWaitingOps()));
+
+    // Only now the event of the new node.
+    await work.sync();
+
+    await assertInStep(work);
+
+    await renameInApp(bookmarkId, 'First');
+
+    await work.sync();
+
+    assert.deepEqual(work.listNodes(), [[PAGE_URL, 'First', '3']]);
+  });
+
+  test('no title is sent to a copy that is going', async () => {
+    const { work, bookmarkId } = await pairTwoWithPage();
+
+    await deleteInApp(bookmarkId);
+    await restoreInApp(bookmarkId);
+    await renameInApp(bookmarkId, 'New');
+
+    assert.deepEqual(
+      (await work.pullOps()).ops.map(({ type }) => type),
+      ['remove', 'create'],
+    );
+  });
+
   test('what a synced browser reports of an outdated app title is no edit', async () => {
     const { work, home, bookmarkId } = await pairTwoWithPage();
 
@@ -491,7 +843,7 @@ describe('titles', () => {
 });
 
 test('random stories always end with the app and every browser in step', async () => {
-  for (let seed = 1; seed <= 25; seed++) {
+  for (let seed = 1; seed <= Number(process.env.STORY_SEEDS ?? 25); seed++) {
     const nextRandom = createRandom(seed);
 
     const pick = <Choice>(choices: Choice[]): Choice => choices[Math.floor(nextRandom() * choices.length)]!;
@@ -508,7 +860,10 @@ test('random stories always end with the app and every browser in step', async (
       const [bookmark] = await db<{ id: string; status: string }[]>`
         select id, status from bookmarks order by md5(id::text || ${step}::text) limit 1`;
 
-      const action = pick(['add', 'rename', 'delete', 'sync', 'sync', 'snapshot', 'app', 'app', 'purge']);
+      const action = pick([
+        ...['add', 'rename', 'delete', 'move', 'changeUrl', 'snapshot', 'purge', 'addInApp'],
+        ...['sync', 'sync', 'ackFirst', 'app', 'app'],
+      ]);
 
       if (action === 'add') {
         browser.add(pick(pageUrls), `Added ${step}`, pick(['1', '2']));
@@ -516,6 +871,21 @@ test('random stories always end with the app and every browser in step', async (
         browser.rename(pick(ownUrls), `Renamed ${step}`);
       } else if (action === 'delete' && ownUrls.length > 0) {
         browser.delete(pick(ownUrls));
+      } else if (action === 'move' && ownUrls.length > 0) {
+        browser.move(pick(ownUrls), pick(['1', '2']));
+      } else if (action === 'changeUrl' && ownUrls.length > 0) {
+        browser.changeUrl(pick(ownUrls), pick(pageUrls));
+      } else if (action === 'addInApp') {
+        // Refused when it's there already.
+        await app.inject({
+          method: 'POST',
+          url: '/v1/bookmarks',
+          cookies: webCookies,
+          payload: { url: pick(pageUrls), title: `App added ${step}` },
+        });
+      } else if (action === 'ackFirst') {
+        await browser.flushOutbox();
+        await browser.ackOps(...(await browser.applyWaitingOps()));
       } else if (action === 'sync') {
         await browser.sync();
       } else if (action === 'snapshot') {

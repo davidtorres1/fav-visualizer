@@ -15,6 +15,14 @@ export function sessionsRepo(db: Db) {
       return activeSessions.length > 0;
     },
 
+    /** The ones among `idHashes` that are still logged in. */
+    async listActive(idHashes: Buffer[], currentTime: Date): Promise<Buffer[]> {
+      const activeSessions = await db<{ idHash: Buffer }[]>`
+        select id_hash from sessions where id_hash = any(${idHashes}::bytea[]) and expires_at > ${currentTime}`;
+
+      return activeSessions.map((activeSession) => activeSession.idHash);
+    },
+
     async delete(idHash: Buffer) {
       await db`delete from sessions where id_hash = ${idHash}`;
     },

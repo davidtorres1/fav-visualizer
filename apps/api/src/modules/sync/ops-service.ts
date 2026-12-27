@@ -11,7 +11,7 @@ import type { Notifier } from '../realtime/notifier.ts';
 import { canWrite, sourceDefinitions } from '../sources/registry.ts';
 import type { SourceWriteAction } from '../sources/source-definition.ts';
 import { decideAfterRemoval } from './conflicts.ts';
-import { opsRepo, type OpRow, type RemoveOpRow } from './ops-repo.ts';
+import { opsRepo, type OpRow, type RemoveOpRow, type TitleUpdate } from './ops-repo.ts';
 import { syncRepo } from './repo.ts';
 
 export interface OpsServiceDeps {
@@ -60,20 +60,21 @@ export function createOpsService({ db, clock, notifier }: OpsServiceDeps) {
     for (const deviceId of targetDeviceIds) {
       const parentNodeId = parentNodeIdByDevice.get(deviceId);
 
-      await repo.insertCreateOp(deviceId, id, { url, title, ...(parentNodeId === undefined ? {} : { parentNodeId }) });
+      const createPayload = { url, title, ...(parentNodeId === undefined ? {} : { parentNodeId }) };
+
+      await repo.insertCreateOp(deviceId, id, createPayload, clock.now());
     }
 
     await announceOps(transaction, targetDeviceIds);
   }
 
-  /** Gives every copy of the bookmark the new title, or only the copy of one placement. */
-  async function enqueueUpdateOps(transaction: Db, bookmarkId: string, title: string, onlyPlacementId?: string) {
-    const deviceIds = await opsRepo(transaction).insertUpdateOps(
-      bookmarkId,
-      title,
-      writableKinds('updateTitle'),
-      onlyPlacementId,
-    );
+  /** Gives every copy of these bookmarks its new title, or only the copy of one placement. */
+  async function enqueueUpdateOps(transaction: Db, titleUpdates: TitleUpdate[]) {
+    if (titleUpdates.length === 0) {
+      return;
+    }
+
+    const deviceIds = await opsRepo(transaction).insertUpdateOps(titleUpdates, writableKinds('updateTitle'));
 
     await announceOps(transaction, deviceIds);
   }
@@ -88,7 +89,7 @@ export function createOpsService({ db, clock, notifier }: OpsServiceDeps) {
       });
 
       // A copy that a browser couldn't remove missed what changed in the trash.
-      await enqueueUpdateOps(transaction, bookmark.id, bookmark.title);
+      await enqueueUpdateOps(transaction, [{ bookmarkId: bookmark.id, title: bookmark.title }]);
     },
 
     /** Removes every copy of the bookmarks. */
@@ -111,7 +112,19 @@ export function createOpsService({ db, clock, notifier }: OpsServiceDeps) {
 
     /** Drops the waiting `create` ops for bookmarks this browser has by now. */
     async skipCreateOps(transaction: Db, deviceId: string, bookmarkIds: string[]) {
-      await opsRepo(transaction).skipCreateOps(deviceId, bookmarkIds, clock.now());
+      if ((await opsRepo(transaction).skipCreateOps(deviceId, bookmarkIds, clock.now())) > 0) {
+        await notifier.notify(transaction, { type: 'devices_changed' });
+      }
+    },
+
+    /**
+     * Call it before forgetting a copy that the user removed. If that was before the
+     * app asked for one, the browser still has to add it.
+     */
+    async repeatSkippedCreateOp(transaction: Db, deviceId: string, placementId: string, removedAt: Date) {
+      if (await opsRepo(transaction).repeatSkippedCreateOp(deviceId, placementId, removedAt)) {
+        await announceOps(transaction, [deviceId]);
+      }
     },
 
     /** Which of the nodes the app removed or is about to remove. */
@@ -145,6 +158,8 @@ export function createOpsService({ db, clock, notifier }: OpsServiceDeps) {
       if (settledOp) {
         await correctCreatedNode(transaction, deviceId, settledOp, nodeId);
 
+        await notifier.notify(transaction, { type: 'devices_changed' });
+
         return;
       }
 
@@ -157,7 +172,11 @@ export function createOpsService({ db, clock, notifier }: OpsServiceDeps) {
         await opsRepo(transaction).insertRemoveOp(deviceId, createOp.bookmarkId, nodeId);
 
         await announceOps(transaction, [deviceId]);
+
+        return;
       }
+
+      await enqueueUpdateOps(transaction, [{ bookmarkId: createOp.bookmarkId, title: bookmark.title }]);
     },
 
     async listPending(deviceId: string, { after, limit }: { after: number; limit: number }): Promise<OpsResponse> {
@@ -184,10 +203,14 @@ export function createOpsService({ db, clock, notifier }: OpsServiceDeps) {
 
           const changedBookmarkIds = new Set<string>();
 
+          let hasAckedOps = false;
+
           for (const opResult of opResults) {
             const cleanResult = opResult.error === undefined ? opResult : { ...opResult, error: cleanText(opResult.error) };
 
             const ackedOp = await repo.ackOp(deviceId, cleanResult, clock.now());
+
+            hasAckedOps ||= ackedOp !== null;
 
             // Null also when the browser repeats an ack, because the answer got lost.
             if (ackedOp && opResult.status !== 'failed') {
@@ -201,7 +224,9 @@ export function createOpsService({ db, clock, notifier }: OpsServiceDeps) {
             await notifier.notify(transaction, { type: 'bookmarks_changed', ids: [...changedBookmarkIds] });
           }
 
-          await notifier.notify(transaction, { type: 'devices_changed' });
+          if (hasAckedOps) {
+            await notifier.notify(transaction, { type: 'devices_changed' });
+          }
 
           const opIds = opResults.map((opResult) => opResult.opId);
 
@@ -248,11 +273,16 @@ export function createOpsService({ db, clock, notifier }: OpsServiceDeps) {
     }
 
     if (type === 'update') {
-      const updatedBookmark = await repo.findBookmark(bookmarkId);
+      const renamedPlacement = await repo.setPlacementTitle(sourceId, payload.nodeId!, payload.title!, clock.now());
 
-      // If the title changed again, the placement has a newer one or gets it soon.
-      if (updatedBookmark?.title === payload.title) {
-        await repo.setPlacementTitle(sourceId, payload.nodeId!, payload.title!, clock.now());
+      // The title changed again, or the user gave the node another URL, and with it
+      // another bookmark. Nothing is added when a newer title is on its way.
+      if (renamedPlacement && renamedPlacement.bookmarkTitle !== payload.title) {
+        const { id, bookmarkId: currentBookmarkId, bookmarkTitle } = renamedPlacement;
+
+        await enqueueUpdateOps(transaction, [
+          { bookmarkId: currentBookmarkId, title: bookmarkTitle, onlyPlacementId: id },
+        ]);
       }
 
       return;

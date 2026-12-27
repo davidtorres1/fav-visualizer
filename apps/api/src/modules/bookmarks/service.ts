@@ -198,7 +198,7 @@ export function createBookmarksService({ db, clock, notifier, opsService }: Book
 
         // The copies of a trashed one are on their way out.
         if (detailRow.status === 'active') {
-          await opsService.enqueueUpdateOps(transaction, bookmarkId, newTitle);
+          await opsService.enqueueUpdateOps(transaction, [{ bookmarkId, title: newTitle }]);
         }
 
         await announceChanges(transaction, [bookmarkId]);
@@ -307,9 +307,9 @@ export function createBookmarksService({ db, clock, notifier, opsService }: Book
       return bookmarksRepo(transaction).trash(bookmarkIds, trashReason, clock.now());
     },
 
-    /** For a title nobody edited before, when the time of this edit isn't known either. */
-    async setUndatedTitleFromSource(transaction: Db, bookmarkId: string, title: string) {
-      await bookmarksRepo(transaction).setTitle(bookmarkId, title, null, clock.now());
+    /** For titles nobody edited before, when the time of these edits isn't known either. */
+    async setUndatedTitlesFromSource(transaction: Db, titleEdits: { bookmarkId: string; title: string }[]) {
+      await bookmarksRepo(transaction).setUndatedTitles(titleEdits, clock.now());
     },
 
     async restoreFromSource(transaction: Db, bookmarkIds: string[]) {

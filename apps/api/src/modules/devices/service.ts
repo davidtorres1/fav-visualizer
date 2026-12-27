@@ -76,17 +76,17 @@ export function createDevicesService({ db, clock, notifier }: { db: DbPool; cloc
     },
 
     async rename(deviceId: string, name: string): Promise<Device> {
-      const renamedDevice = await db.begin(async (transaction) => {
+      return db.begin(async (transaction) => {
+        const renamedDevice = await devicesRepo(transaction).rename(deviceId, name);
+
+        if (!renamedDevice) {
+          throw deviceNotFound();
+        }
+
         await notifier.notify(transaction, { type: 'devices_changed' });
 
-        return devicesRepo(transaction).rename(deviceId, name);
+        return toDevice(renamedDevice);
       });
-
-      if (!renamedDevice) {
-        throw deviceNotFound();
-      }
-
-      return toDevice(renamedDevice);
     },
 
     /** Its bookmarks stay, also those without a copy anywhere else: disconnecting isn't deleting (TD §10.4). */
@@ -112,6 +112,11 @@ export function createDevicesService({ db, clock, notifier }: { db: DbPool; cloc
           await notifier.notify(transaction, { type: 'bookmarks_changed', ids: [] });
         }),
       );
+    },
+
+    /** The ids among these of browsers that weren't disconnected. */
+    async listConnected(deviceIds: string[]): Promise<string[]> {
+      return devices.listConnected(deviceIds);
     },
 
     /** The device a bearer token belongs to. Also records that it was seen. */

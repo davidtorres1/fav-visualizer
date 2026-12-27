@@ -83,6 +83,16 @@ export function bookmarksRepo(db: Db) {
         where id = ${bookmarkId}`;
     },
 
+    async setUndatedTitles(titleEdits: { bookmarkId: string; title: string }[], currentTime: Date) {
+      await db`
+        update bookmarks set title = edited.title, title_updated_at = null, updated_at = ${currentTime}
+        from unnest(
+          ${titleEdits.map(({ bookmarkId }) => bookmarkId)}::uuid[],
+          ${titleEdits.map(({ title }) => title)}::text[]
+        ) as edited (bookmark_id, title)
+        where bookmarks.id = edited.bookmark_id`;
+    },
+
     async trash(bookmarkIds: string[], trashReason: TrashReason, currentTime: Date): Promise<string[]> {
       const trashedRows = await db<{ id: string }[]>`
         update bookmarks
