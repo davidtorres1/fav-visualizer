@@ -153,7 +153,7 @@ Browsers are the two-way source. Read-only sources like X use the simpler flow i
 - **Echo guard.** When the extension applies a `create` op, Chrome fires `onCreated`. The extension marks that event with `originOpId`, so the backend links the new node to the op's bookmark instead of treating it as a new bookmark.
 - **Conflict rules:**
   1. **A delete from the app wins.** Once a bookmark is trashed, `changed` / `moved` events for its placements are ignored. Its `remove` ops are still delivered.
-  2. **Re-adding a URL restores it.** A source adding a trashed bookmark's URL again takes it out of the trash: a browser `created` event with `dateAdded > trashed_at`, or a post that a read-only source didn't have before.
+  2. **Re-adding a URL restores it.** A source adding a trashed bookmark's URL again takes it out of the trash: a browser `created` event with `dateAdded > trashed_at`, or a post that a read-only source didn't have before. A bookmark trashed by rule 3 (`source_removed`) comes back for any `created` event, whatever its `dateAdded`, since nobody deleted it in the app.
   3. **Deleting in a source** removes only that placement. If no placement is left in any source, the bookmark goes to the trash (`trash_reason = source_removed`), so it's still recoverable for 30 days.
   4. **Other conflicts** (a title edited in both places) go to the newest change: the event's `occurredAt` vs. the bookmark's `title_updated_at`. A separate column is used because `updated_at` also changes on trash, low value and tagging, which must not win a title conflict.
   5. **A `remove` op for a node that no longer exists** is acked `skipped` and counts as success.
@@ -734,7 +734,7 @@ These fill gaps in SPEC.md. The first nine were confirmed on 2026-12-20 (impleme
 
 ## Changelog
 
-- **0.9** (2026-12-26): Bookmark uniqueness is a unique index on `md5(normalized_url)`, because a PostgreSQL index entry can't hold URLs near the 4,096-character limit. Sources other than browsers must have an `account_id` (§4, implementation plan task 2.1).
+- **0.9** (2026-12-26): Bookmark uniqueness is a unique index on `md5(normalized_url)`, because a PostgreSQL index entry can't hold URLs near the 4,096-character limit. Sources other than browsers must have an `account_id` (§4, implementation plan task 2.1). Conflict rule 2 restores a `source_removed` bookmark whenever a browser reports a copy, even an older one (§3.1, task 2.4).
 - **0.8** (2026-12-23): `Db` is postgres.js v4's `ISql`, plus `DbPool` for the pool (§4.1, implementation plan task 1.8).
 - **0.7** (2026-12-23): Multiple sources (SPEC v0.4). New §3.2: `sources` table, placements generalized to any source, a `SourceDefinition` registry, one ingest for read-only sources, tombstones. X is the first read-only source, read by the extension from x.com (§10.10). `browser_removed` becomes `source_removed`; `page_content.origin`; X post URLs normalize to the post id.
 - **0.6** (2026-12-23): Personal use only (SPEC v0.4). Removed the `users` table and every `user_id` column; login is one password whose hash is in config (§3 "auth", §5 "Auth", §10.7). Normalized bookmark URLs and tag names are now unique across the whole database.
