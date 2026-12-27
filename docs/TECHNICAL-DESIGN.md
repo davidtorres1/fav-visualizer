@@ -172,7 +172,7 @@ A **source** is where bookmarks come from. Two kinds exist today:
 - **Model.** Every source is a `sources` row (§4). A browser source belongs to one device and is created when the device pairs. An X source belongs to one X account and is created by its first sync, from whichever paired browser runs it. Each copy of a bookmark in a source is a `placement`. Bookmarks merge across sources by normalized URL, so a post saved on X and in Chrome is one bookmark.
 - **Source definitions (the strategy).** Everything that differs between kinds lives in one `SourceDefinition` per kind, kept in a registry. The core modules (merge, trash, ops, content, link-check, tagging, search) ask the registry instead of checking kinds:
   ```ts
-  // modules/sources/registry.ts
+  // modules/sources/source-definition.ts
   export interface SourceDefinition<K extends SourceKind> {
     kind: K;
     /** What the app may change at the source. Ops are only queued for allowed actions. */
@@ -187,9 +187,10 @@ A **source** is where bookmarks come from. Two kinds exist today:
     toPlacement?(item: SourceItem<K>): PlacementInput;
   }
 
-  export const sourceDefinitions = { browser, x } satisfies { [K in SourceKind]: SourceDefinition<K> };
+  // modules/sources/registry.ts
+  export const sourceDefinitions: { [K in SourceKind]: SourceDefinition<K> } = { browser, x };
   ```
-  `browser` allows every write and runs link-check. `x` allows no write, owns `x.com/i/status/…` URLs, skips link-check and gives the post text as content. The `satisfies` clause makes a kind without a definition a type error.
+  `browser` allows every write and runs link-check. `x` allows no write, owns `x.com/i/status/…` URLs, skips link-check and gives the post text as content. The type annotation makes a kind without a definition a type error.
 - **Read-only sources share one ingest.** The extension sends batches to `POST /v1/sources/sync`, whose body is a union of per-kind batch schemas discriminated by `kind` (§5). Each batch runs in one transaction:
   - upsert the source by account;
   - upsert each item's placement by `(source_id, external_id)` and stamp it with the batch's `runId`;
