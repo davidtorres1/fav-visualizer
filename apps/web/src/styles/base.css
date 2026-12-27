@@ -327,6 +327,7 @@ body:has(.bulk-actions) .notices {
     order: 1;
     flex-basis: 100%;
     padding-left: 0;
+    flex-wrap: wrap;
   }
 
   .app-header .button {

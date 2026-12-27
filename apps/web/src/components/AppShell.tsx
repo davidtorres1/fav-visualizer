@@ -20,6 +20,7 @@ export function AppShell() {
           <Link to="/" aria-current={['/', '/cards'].includes(pathname) ? 'page' : undefined}>
             Search
           </Link>
+          <NavLink to="/graph">Map</NavLink>
           <NavLink to="/tags">Tags</NavLink>
           <NavLink to="/devices">Browsers</NavLink>
           <NavLink to="/cleanup">Cleanup</NavLink>

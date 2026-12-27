@@ -14,6 +14,7 @@ export const queryKeys = {
   bookmark: (bookmarkId: string) => ['bookmark', bookmarkId] as const,
   folders: ['folders'] as const,
   tags: ['tags'] as const,
+  graph: ['graph'] as const,
   taggingStatus: ['tagging-status'] as const,
   /** What there is to clean up, for any reason. */
   cleanup: ['cleanup'] as const,

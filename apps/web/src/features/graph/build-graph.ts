@@ -20,7 +20,7 @@ export interface LinkAttributes {
 
 export type ClusterGraph = UndirectedGraph<ClusterAttributes, LinkAttributes>;
 
-const [SMALLEST_DOT, LARGEST_DOT] = [4, 26];
+const [SMALLEST_DOT, LARGEST_DOT] = [4, 22];
 
 const [THINNEST_LINE, THICKEST_LINE] = [1, 7];
 
@@ -67,7 +67,13 @@ export function buildGraph({ clusters, edges }: GraphResponse): ClusterGraph {
     forceAtlas2.assign(clusterGraph, {
       iterations: LAYOUT_ITERATIONS,
       // Without the strong pull, tags that share nothing would drift out of sight.
-      settings: { ...forceAtlas2.inferSettings(clusterGraph), strongGravityMode: true, gravity: 0.05 },
+      settings: {
+        ...forceAtlas2.inferSettings(clusterGraph),
+        strongGravityMode: true,
+        gravity: 0.05,
+        // In full, those that share the most would lie on top of each other.
+        edgeWeightInfluence: 0.3,
+      },
     });
   }
 
