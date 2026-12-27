@@ -8,6 +8,8 @@ export interface DeviceRow {
   lastSeenAt: Date | null;
   createdAt: Date;
   revokedAt: Date | null;
+  pendingOps: number;
+  failedOps: number;
 }
 
 export interface NewDevice {
@@ -22,7 +24,10 @@ export interface NewDevice {
 export type DeviceTokenRow = Pick<DeviceRow, 'id' | 'lastSeenAt' | 'revokedAt'>;
 
 export function devicesRepo(db: Db) {
-  const deviceColumns = db`id, name, browser, last_seen_at, created_at, revoked_at`;
+  const deviceColumns = db`
+    id, name, browser, last_seen_at, created_at, revoked_at,
+    (select count(*) from sync_ops o where o.device_id = devices.id and o.status = 'pending') as pending_ops,
+    (select count(*) from sync_ops o where o.device_id = devices.id and o.status = 'failed') as failed_ops`;
 
   return {
     async insertPairingCode(codeHash: Buffer, expiresAt: Date) {
@@ -74,6 +79,15 @@ export function devicesRepo(db: Db) {
         update devices set revoked_at = coalesce(revoked_at, ${currentTime}) where id = ${deviceId} returning id`;
 
       return revokedDevices.length > 0;
+    },
+
+    /** What a disconnected browser leaves: its copies, ops, and what it was sending. Its bookmarks stay. */
+    async deleteSyncState(deviceId: string) {
+      await db`delete from sources where device_id = ${deviceId}`;
+
+      await db`delete from sync_ops where device_id = ${deviceId}`;
+
+      await db`delete from sync_snapshot_nodes where device_id = ${deviceId}`;
     },
 
     async findByTokenHash(tokenHash: Buffer): Promise<DeviceTokenRow | null> {

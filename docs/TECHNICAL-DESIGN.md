@@ -158,7 +158,7 @@ Browsers are the two-way source. Read-only sources like X use the simpler flow i
   4. **Other conflicts** (a title edited in both places) go to the newest change: the event's `occurredAt` vs. the bookmark's `title_updated_at`, the time of its last title edit in the app or in any browser. A separate column is used because `updated_at` also changes on trash, low value and tagging, which must not win a title conflict.
   5. **A `remove` op for a node that no longer exists** is acked `skipped` and counts as success.
 - **Undo from the trash** writes `create` ops for browsers. Each goes into the placement's original folder if it still exists, otherwise into the fav-visualizer folder. Read-only sources get nothing.
-- **Revoking a device** deletes its browser source with that source's placements, and its pending ops. Its bookmarks stay in the tool.
+- **Revoking a device** deletes its browser source with that source's placements, and its ops. Its bookmarks stay in the tool.
 
 ### 3.2 Sources
 
@@ -440,7 +440,7 @@ BookmarkDetail  = BookmarkSummary & { placements: Placement[],
                     tagging: { status, error?, taggedAt? } }
 Placement       = { sourceId, sourceName, kind: 'browser', nodeId, folderPath, url, title }
                 | { sourceId, sourceName, kind: 'x', postId, url, authorHandle, authorName, text, postedAt, links, media }
-Device          = { id, name, browser, lastSeenAt?, pendingOps, createdAt, revokedAt? }
+Device          = { id, name, browser, lastSeenAt?, pendingOps, failedOps, createdAt, revokedAt? }
 Source          = { id, kind, name, deviceId?, accountHandle?, placements: number,
                     lastSyncedAt?, lastFullSyncAt? }
 Tag             = { id, name, count, createdBy, aliases: string[] }

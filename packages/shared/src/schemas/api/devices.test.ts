@@ -15,6 +15,7 @@ const validDevice = {
   name: 'Work laptop',
   browser: 'brave',
   pendingOps: 0,
+  failedOps: 0,
   createdAt: '2026-12-21T10:00:00Z',
 };
 
@@ -29,6 +30,7 @@ testSchemaCases([
       'an unknown browser': { ...validDevice, browser: 'firefox' },
       'a token hash': { ...validDevice, tokenHash: 'x' },
       'negative pendingOps': { ...validDevice, pendingOps: -1 },
+      'negative failedOps': { ...validDevice, failedOps: -1 },
     },
   },
   {

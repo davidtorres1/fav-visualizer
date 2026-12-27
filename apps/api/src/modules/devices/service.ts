@@ -1,5 +1,7 @@
 import type { Device, PairingCodeResponse, PairRequest, PairResponse } from '@fav/shared';
 import type { DbPool } from '../../db/client.ts';
+import { withTxRetry } from '../../db/errors.ts';
+import { lockBookmarkWrites } from '../../db/locks.ts';
 import { AppError } from '../../lib/app-error.ts';
 import type { Clock } from '../../lib/clock.ts';
 import { newId } from '../../lib/ids.ts';
@@ -80,10 +82,22 @@ export function createDevicesService({ db, clock }: { db: DbPool; clock: Clock }
       return toDevice(renamedDevice);
     },
 
+    /** Its bookmarks stay, also those without a copy anywhere else: disconnecting isn't deleting (TD §10.4). */
     async revoke(deviceId: string) {
-      if (!(await devices.revoke(deviceId, clock.now()))) {
-        throw deviceNotFound();
-      }
+      await withTxRetry(() =>
+        db.begin(async (transaction) => {
+          // So that it waits for a batch being applied, and the next one finds the device revoked.
+          await lockBookmarkWrites(transaction);
+
+          const revokingDevices = devicesRepo(transaction);
+
+          if (!(await revokingDevices.revoke(deviceId, clock.now()))) {
+            throw deviceNotFound();
+          }
+
+          await revokingDevices.deleteSyncState(deviceId);
+        }),
+      );
     },
 
     /** The device a bearer token belongs to. Also records that it was seen. */
@@ -117,13 +131,13 @@ function deviceNotFound() {
   return new AppError('NOT_FOUND', 404, 'This browser doesn’t exist.');
 }
 
-function toDevice({ id, name, browser, lastSeenAt, createdAt, revokedAt }: DeviceRow): Device {
+function toDevice({ id, name, browser, pendingOps, failedOps, lastSeenAt, createdAt, revokedAt }: DeviceRow): Device {
   return {
     id,
     name,
     browser,
-    // Real counts come with the op queue (task 4.7).
-    pendingOps: 0,
+    pendingOps,
+    failedOps,
     createdAt: createdAt.toISOString(),
     ...(lastSeenAt && { lastSeenAt: lastSeenAt.toISOString() }),
     ...(revokedAt && { revokedAt: revokedAt.toISOString() }),

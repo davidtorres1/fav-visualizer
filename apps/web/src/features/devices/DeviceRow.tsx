@@ -72,6 +72,7 @@ export function DeviceRow({ device, currentTimeMs }: DeviceRowProps) {
           {BROWSER_LABELS[device.browser]} ·{' '}
           {device.lastSeenAt ? `last seen ${formatTimeAgo(device.lastSeenAt, currentTimeMs)}` : 'not seen yet'}
           {device.pendingOps > 0 && ` · ${formatPendingChanges(device.pendingOps)}`}
+          {device.failedOps > 0 && ` · ${formatFailedChanges(device.failedOps)}`}
         </p>
       </div>
       <div className="device-actions">
@@ -112,6 +113,10 @@ export function DeviceRow({ device, currentTimeMs }: DeviceRowProps) {
 
 function formatPendingChanges(pendingOps: number): string {
   return pendingOps === 1 ? '1 change waiting' : `${pendingOps} changes waiting`;
+}
+
+function formatFailedChanges(failedOps: number): string {
+  return failedOps === 1 ? '1 change failed' : `${failedOps} changes failed`;
 }
 
 interface RenameFormProps {

@@ -22,6 +22,7 @@ const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_0
 const makeDevice = (deviceFields: Partial<Device> & { id: string; name: string }): Device => ({
   browser: 'chrome',
   pendingOps: 0,
+  failedOps: 0,
   createdAt: '2026-12-01T00:00:00.000Z',
   ...deviceFields,
 });
@@ -59,7 +60,7 @@ function mockDevicesApi(initialDevices: Device[]) {
 
 const workChrome = makeDevice({ id: 'device-1', name: 'Work Chrome', lastSeenAt: '2026-12-26T11:55:00.000Z' });
 
-const homeBrave = makeDevice({ id: 'device-2', name: 'Home Brave', browser: 'brave', pendingOps: 3 });
+const homeBrave = makeDevice({ id: 'device-2', name: 'Home Brave', browser: 'brave', pendingOps: 3, failedOps: 1 });
 
 async function advanceTime(elapsedMs: number) {
   await act(() => vi.advanceTimersByTimeAsync(elapsedMs));
@@ -78,7 +79,7 @@ test('lists the connected browsers, without the disconnected ones', async () => 
 
   expect(deviceRows).toHaveLength(2);
   expect(deviceRows[0]).toHaveTextContent('Work ChromeChrome · last seen 5 minutes ago');
-  expect(deviceRows[1]).toHaveTextContent('Home BraveBrave · not seen yet · 3 changes waiting');
+  expect(deviceRows[1]).toHaveTextContent('Home BraveBrave · not seen yet · 3 changes waiting · 1 change failed');
 });
 
 test('the code counts down until it expires, and a new one can be asked for', async () => {

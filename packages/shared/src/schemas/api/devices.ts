@@ -20,7 +20,10 @@ export const Device = Type.Object(
     name: DeviceName,
     browser: Browser,
     lastSeenAt: Type.Optional(DateTime),
+    /** Changes from the app that it hasn't made yet. */
     pendingOps: Type.Integer({ minimum: 0 }),
+    /** Changes from the app that it couldn't make. */
+    failedOps: Type.Integer({ minimum: 0 }),
     createdAt: DateTime,
     revokedAt: Type.Optional(DateTime),
   },
