@@ -7,7 +7,7 @@ import { useWideScreen } from '../../lib/use-wide-screen.ts';
 import { AddBookmarkDialog } from '../bookmark/AddBookmarkDialog.tsx';
 import { BookmarkPanel } from '../bookmark/BookmarkPanel.tsx';
 import { useOpenBookmark } from '../bookmark/use-open-bookmark.ts';
-import { useBookmarks, useFolderTrees } from './api.ts';
+import { bookmarkListKey, useBookmarks, useFolderTrees } from './api.ts';
 import { BulkActions } from './BulkActions.tsx';
 import { BookmarkList, type BookmarkListProps } from './BookmarkList.tsx';
 import { Filters } from './Filters.tsx';
@@ -64,7 +64,7 @@ export function SearchPage({ view = 'list', ResultList = BookmarkList }: SearchP
 
   const listRef = useRef<HTMLUListElement>(null);
 
-  const loadMore = useLoadMore(bookmarksQuery, searchFilters);
+  const loadMore = useLoadMore(bookmarksQuery, bookmarkListKey(searchFilters));
 
   const findSearchInput = () => pageRef.current?.querySelector<HTMLElement>('input[type="search"]');
 

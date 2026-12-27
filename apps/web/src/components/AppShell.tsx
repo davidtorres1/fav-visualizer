@@ -21,6 +21,7 @@ export function AppShell() {
             Search
           </Link>
           <NavLink to="/devices">Browsers</NavLink>
+          <NavLink to="/cleanup">Cleanup</NavLink>
           <NavLink to="/trash">Trash</NavLink>
         </nav>
         {logoutMutation.isError && (

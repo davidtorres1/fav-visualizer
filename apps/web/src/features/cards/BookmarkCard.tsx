@@ -1,5 +1,6 @@
 import type { BookmarkSummary } from '@fav/shared';
 import type { CSSProperties } from 'react';
+import { HealthBadge } from '../../components/HealthBadge.tsx';
 import { SiteIcon } from '../../components/SiteIcon.tsx';
 import { WebImage } from '../../components/WebImage.tsx';
 import type { RowSelection } from '../search/BookmarkList.tsx';
@@ -36,6 +37,7 @@ export function BookmarkCard({ bookmark, onSelectDomain, onOpenDetails, selectio
         <a className="bookmark-title" href={url} target="_blank" rel="noreferrer">
           {shownTitle}
         </a>
+        <HealthBadge bookmark={bookmark} />
         <div className="card-site">
           <SiteIcon bookmark={bookmark} />
           <button

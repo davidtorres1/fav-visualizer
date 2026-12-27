@@ -6,7 +6,7 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { ignoreRestOfDoubleClick } from '../../lib/ignore-double-click.ts';
 import { useFocusRescue } from '../../lib/use-focus-rescue.ts';
 import { useEmptyTrash, useRestoreBookmarks } from '../bookmark/use-trash-actions.ts';
-import { useBookmarks } from '../search/api.ts';
+import { bookmarkListKey, useBookmarks } from '../search/api.ts';
 import { LoadMoreButton } from '../search/LoadMoreButton.tsx';
 import { useLoadMore } from '../search/use-load-more.ts';
 import type { SearchFilters } from '../search/search-filters.ts';
@@ -28,7 +28,7 @@ export function TrashPage() {
   // A restored row takes the focus with it.
   useFocusRescue(headingRef);
 
-  const loadMore = useLoadMore(trashQuery, WHOLE_TRASH);
+  const loadMore = useLoadMore(trashQuery, bookmarkListKey(WHOLE_TRASH));
 
   const isEmpty = trashedBookmarks?.length === 0 && !hasNextPage;
 

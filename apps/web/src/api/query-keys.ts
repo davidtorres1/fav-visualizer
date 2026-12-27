@@ -13,4 +13,7 @@ export const queryKeys = {
   /** Everything about one bookmark. */
   bookmark: (bookmarkId: string) => ['bookmark', bookmarkId] as const,
   folders: ['folders'] as const,
+  /** What there is to clean up, for any reason. */
+  cleanup: ['cleanup'] as const,
+  cleanupQueue: (reason: string | null) => ['cleanup', reason] as const,
 };

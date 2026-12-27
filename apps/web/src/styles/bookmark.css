@@ -109,3 +109,25 @@
 .panel-problem {
   color: var(--ink-soft);
 }
+
+.panel-health {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.low-value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  cursor: pointer;
+}
+
+.low-value input {
+  flex: none;
+  accent-color: var(--ribbon);
+}
+
+.low-value-hint {
+  color: var(--ink-soft);
+}

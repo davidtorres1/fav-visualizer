@@ -74,6 +74,7 @@ test('each message invalidates what it affects, and nothing else', async () => {
     bookmark: queryKeys.bookmark(BOOKMARK_ID),
     otherBookmark: queryKeys.bookmark(otherId),
     devices: queryKeys.devices,
+    cleanup: queryKeys.cleanupQueue('dead'),
   };
 
   const socket = await waitForSocket();
@@ -94,8 +95,8 @@ test('each message invalidates what it affects, and nothing else', async () => {
     });
   };
 
-  await findInvalidated({ type: 'bookmarks_changed', ids: [BOOKMARK_ID] }, ['list', 'bookmark']);
-  await findInvalidated({ type: 'bookmarks_changed', ids: [] }, ['list', 'bookmark', 'otherBookmark']);
+  await findInvalidated({ type: 'bookmarks_changed', ids: [BOOKMARK_ID] }, ['list', 'bookmark', 'cleanup']);
+  await findInvalidated({ type: 'bookmarks_changed', ids: [] }, ['list', 'bookmark', 'otherBookmark', 'cleanup']);
   // The panel of a bookmark names its browsers.
   await findInvalidated({ type: 'devices_changed' }, ['bookmark', 'otherBookmark', 'devices']);
 });

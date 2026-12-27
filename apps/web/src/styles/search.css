@@ -495,3 +495,15 @@
     margin-left: 0;
   }
 }
+
+/* Not in red, which marks where you are. */
+.health-badge {
+  justify-self: start;
+  align-self: start;
+  padding: 0 0.5rem;
+  border: 1px solid currentcolor;
+  border-radius: var(--radius);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}

@@ -5,7 +5,7 @@ import { expect, test } from 'vitest';
 import { mswServer } from '../../../test/msw.ts';
 import { queryKeys } from '../../api/query-keys.ts';
 import { createAppQueryClient } from '../../app-query-client.ts';
-import { useBookmarks } from './api.ts';
+import { bookmarkListKey, useBookmarks } from './api.ts';
 import type { SearchFilters } from './search-filters.ts';
 import { useLoadMore } from './use-load-more.ts';
 
@@ -32,7 +32,7 @@ test('loads one more page after a refresh that started in the same moment, howev
     () => {
       const bookmarksQuery = useBookmarks(ALL_BOOKMARKS);
 
-      return { bookmarksQuery, loadMore: useLoadMore(bookmarksQuery, ALL_BOOKMARKS) };
+      return { bookmarksQuery, loadMore: useLoadMore(bookmarksQuery, bookmarkListKey(ALL_BOOKMARKS)) };
     },
     { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> },
   );

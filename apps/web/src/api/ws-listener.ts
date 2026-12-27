@@ -39,7 +39,13 @@ export function startLiveUpdates({ queryClient, onLiveChange, onUnauthenticated 
       onLiveChange(true);
 
       // Anything may have changed since it was loaded.
-      refresher.refresh([queryKeys.bookmarkLists, queryKeys.bookmarks, queryKeys.folders, queryKeys.devices]);
+      refresher.refresh([
+        queryKeys.bookmarkLists,
+        queryKeys.bookmarks,
+        queryKeys.folders,
+        queryKeys.devices,
+        queryKeys.cleanup,
+      ]);
     },
     onMessage: (serverMessage) => {
       refresher.refresh(listAffectedKeys(serverMessage));
@@ -79,6 +85,7 @@ function listAffectedKeys(serverMessage: ServerMessage): QueryKey[] {
       return [
         queryKeys.bookmarkLists,
         queryKeys.folders,
+        queryKeys.cleanup,
         // Without ids, any may have changed.
         ...(serverMessage.ids.length === 0 ? [queryKeys.bookmarks] : serverMessage.ids.map(queryKeys.bookmark)),
       ];

@@ -161,6 +161,7 @@ function hideFromLists(queryClient: QueryClient, shownStatus: 'active' | 'trashe
 }
 
 function refreshBookmarks(queryClient: QueryClient, bookmarkIds: string[]) {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.cleanup });
   void queryClient.invalidateQueries({ queryKey: queryKeys.bookmarkLists });
   void queryClient.invalidateQueries({ queryKey: queryKeys.folders });
 

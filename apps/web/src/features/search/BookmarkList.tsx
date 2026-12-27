@@ -1,5 +1,6 @@
 import type { BookmarkSummary } from '@fav/shared';
 import type { KeyboardEvent, RefObject } from 'react';
+import { HealthBadge } from '../../components/HealthBadge.tsx';
 import { SiteIcon } from '../../components/SiteIcon.tsx';
 
 export interface BookmarkListProps {
@@ -114,6 +115,7 @@ function BookmarkRow({ bookmark, sourceNames, onSelectDomain, onOpenDetails, sel
           >
             {domain}
           </button>
+          <HealthBadge bookmark={bookmark} />
           {browserNames.length > 0 && <span className="bookmark-sources">{browserNames.join(', ')}</span>}
         </p>
       </div>

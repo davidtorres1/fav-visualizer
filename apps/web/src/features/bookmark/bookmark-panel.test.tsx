@@ -227,3 +227,95 @@ test('without a title the address stands in, and one deleted meanwhile is not sh
   expect(await screen.findByRole('dialog', { name: 'Bookmark not found' })).toBeVisible();
   expect(screen.queryByText('https://ops.example/guide')).not.toBeInTheDocument();
 });
+
+test('says what the last link check found, and checks again', async () => {
+  const checkedIds: unknown[] = [];
+
+  mswServer.use(
+    http.get('/v1/bookmarks/bookmark-1', () =>
+      HttpResponse.json({
+        ...guideDetail,
+        health: { flaggedReason: 'dead', since: '2026-12-01T12:00:00.000Z' },
+        linkHealth: {
+          lastOutcome: 'http_error',
+          lastCheckedAt: '2026-12-20T12:00:00.000Z',
+          consecutiveFailures: 3,
+          nextCheckAt: '2026-12-27T12:00:00.000Z',
+        },
+      } satisfies BookmarkDetail),
+    ),
+    http.post('/v1/bookmarks/check', async ({ request }) => {
+      checkedIds.push(await request.json());
+
+      return HttpResponse.json({ queued: 1 }, { status: 202 });
+    }),
+  );
+
+  renderApp('/?id=bookmark-1');
+
+  const linkSection = await screen.findByRole('region', { name: 'Link' });
+
+  expect(linkSection).toHaveTextContent('Dead link');
+  expect(linkSection).toHaveTextContent('The page is gone, or the site has an error. It failed 3 times in a row.');
+  expect(linkSection).toHaveTextContent('Checked Dec 20, 2026');
+
+  await userEvent.click(within(linkSection).getByRole('button', { name: 'Check now' }));
+
+  expect(await screen.findByText(/Checking the link/)).toBeInTheDocument();
+  expect(checkedIds).toEqual([{ ids: ['bookmark-1'] }]);
+});
+
+test('marks a bookmark as no longer interesting, and back', async () => {
+  const sentMarks: unknown[] = [];
+
+  let isMarked = false;
+
+  mswServer.use(
+    http.get('/v1/bookmarks/bookmark-1', () => HttpResponse.json({ ...guideDetail, lowValue: isMarked })),
+    http.patch('/v1/bookmarks/bookmark-1', async ({ request }) => {
+      const sentMark = (await request.json()) as { lowValue: boolean };
+
+      sentMarks.push(sentMark);
+
+      isMarked = sentMark.lowValue;
+
+      return HttpResponse.json({ ...guideDetail, lowValue: isMarked });
+    }),
+  );
+
+  renderApp('/?id=bookmark-1');
+
+  const markCheckbox = await screen.findByRole('checkbox', { name: /No longer interested/ });
+
+  await userEvent.click(markCheckbox);
+
+  await waitFor(() => {
+    expect(sentMarks).toEqual([{ lowValue: true }]);
+  });
+
+  expect(markCheckbox).toBeChecked();
+
+  // The one before has to be over.
+  await waitFor(async () => {
+    await userEvent.click(markCheckbox);
+
+    expect(sentMarks).toEqual([{ lowValue: true }, { lowValue: false }]);
+  });
+
+  await waitFor(() => {
+    expect(markCheckbox).not.toBeChecked();
+  });
+});
+
+test('when the mark cannot be saved, says so and shows the old one', async () => {
+  mswServer.use(http.patch('/v1/bookmarks/bookmark-1', () => errorResponse('INTERNAL')));
+
+  renderApp('/?id=bookmark-1');
+
+  const markCheckbox = await screen.findByRole('checkbox', { name: /No longer interested/ });
+
+  await userEvent.click(markCheckbox);
+
+  expect(await screen.findByText(/Couldn’t change the mark/)).toBeInTheDocument();
+  expect(markCheckbox).not.toBeChecked();
+});

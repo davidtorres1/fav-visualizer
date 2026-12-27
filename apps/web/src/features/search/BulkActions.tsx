@@ -1,7 +1,6 @@
-import { useRef } from 'react';
 import { ignoreRestOfDoubleClick } from '../../lib/ignore-double-click.ts';
-import { useFocusRescue } from '../../lib/use-focus-rescue.ts';
-import { describeBookmarks, useDeleteBookmarks } from '../bookmark/use-trash-actions.ts';
+import { useDeleteBookmarks } from '../bookmark/use-trash-actions.ts';
+import { SelectionBar } from './SelectionBar.tsx';
 
 interface BulkActionsProps {
   selectedIds: string[];
@@ -12,26 +11,17 @@ interface BulkActionsProps {
   onDeleted: (bookmarkIds: string[]) => void;
 }
 
-/** What can be done with the selected rows. Stays in view while the list scrolls. */
+/** What can be done with the selected rows. */
 export function BulkActions({ selectedIds, loadedCount, onSelectAll, onClear, onDeleted }: BulkActionsProps) {
   const deleteMutation = useDeleteBookmarks({ onDeleted });
 
-  const barRef = useRef<HTMLDivElement>(null);
-
-  // "Select all" goes away when it's used.
-  useFocusRescue(barRef);
-
   return (
-    <div ref={barRef} tabIndex={-1} className="bulk-actions" role="group" aria-label="Selected bookmarks">
-      <p role="status">{describeBookmarks(selectedIds.length)} selected</p>
-      {selectedIds.length < loadedCount && (
-        <button type="button" className="button button-quiet" onClick={onSelectAll}>
-          Select all {loadedCount}
-        </button>
-      )}
-      <button type="button" className="button button-quiet" onClick={onClear}>
-        Clear
-      </button>
+    <SelectionBar
+      selectedCount={selectedIds.length}
+      loadedCount={loadedCount}
+      onSelectAll={onSelectAll}
+      onClear={onClear}
+    >
       <button
         type="button"
         className="button"
@@ -46,6 +36,6 @@ export function BulkActions({ selectedIds, loadedCount, onSelectAll, onClear, on
       >
         Delete
       </button>
-    </div>
+    </SelectionBar>
   );
 }
