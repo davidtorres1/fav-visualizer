@@ -51,6 +51,26 @@ export async function asOwner<QueryResult>(
   }
 }
 
+/** Runs statements as `fav_owner` inside a test's own database, for what the app role may not do. */
+export async function asOwnerOf<QueryResult>(
+  testPool: DbPool,
+  runStatement: (ownerPool: DbPool) => Promise<QueryResult>,
+): Promise<QueryResult> {
+  const [currentDatabase] = await testPool<{ name: string }[]>`select current_database() as name`;
+
+  const ownerPool = createDb(
+    { DATABASE_URL: databaseUrl(testMigrationDbConfig.DATABASE_URL, currentDatabase!.name) },
+    'fav-migrate',
+    { maxConnections: 1 },
+  );
+
+  try {
+    return await runStatement(ownerPool);
+  } finally {
+    await ownerPool.end();
+  }
+}
+
 export async function dropDatabase(databaseName: string) {
   await asOwner((ownerPool) => ownerPool`drop database if exists ${ownerPool(databaseName)} with (force)`);
 }

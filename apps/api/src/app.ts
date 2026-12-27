@@ -14,6 +14,8 @@ import type { DbPool } from './db/client.ts';
 import type { Clock } from './lib/clock.ts';
 import { authRoutes } from './modules/auth/routes.ts';
 import { createAuthService } from './modules/auth/service.ts';
+import { devicesRoutes } from './modules/devices/routes.ts';
+import { createDevicesService } from './modules/devices/service.ts';
 import { healthRoutes } from './modules/health/routes.ts';
 import { authPlugin } from './plugins/auth.ts';
 import { dbPlugin } from './plugins/db.ts';
@@ -77,11 +79,15 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   const authService = createAuthService(appDeps);
 
-  await app.register(authPlugin, { authService });
+  const devicesService = createDevicesService(appDeps);
+
+  await app.register(authPlugin, { authService, devicesService });
 
   await app.register(healthRoutes);
 
   await app.register(authRoutes, { authService });
+
+  await app.register(devicesRoutes, { devicesService });
 
   if (extraRoutes) {
     await app.register(extraRoutes);

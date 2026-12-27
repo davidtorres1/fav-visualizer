@@ -49,6 +49,7 @@ testSchemaCases([
     valid: [validPairRequest, { ...validPairRequest, code: 'abcd 1234' }],
     invalid: {
       'an empty name': { ...validPairRequest, name: '' },
+      'a version with a NUL character': { ...validPairRequest, extensionVersion: '1\u0000' },
       'an unknown browser': { ...validPairRequest, browser: 'safari' },
       'a missing code': { ...validPairRequest, code: undefined },
     },
@@ -62,7 +63,10 @@ testSchemaCases([
   {
     name: 'RenameDeviceRequest',
     schema: RenameDeviceRequest,
-    valid: [{ name: 'Home' }],
-    invalid: { 'a long name': { name: 'a'.repeat(101) }, 'other fields': { name: 'Home', browser: 'edge' } },
+    valid: [{ name: 'Home' }, { name: 'Laptop de José 💻' }],
+    invalid: {
+      'a blank name': { name: '   ' },
+      'a NUL character': { name: 'a\u0000b' },
+      'a long name': { name: 'a'.repeat(101) }, 'other fields': { name: 'Home', browser: 'edge' } },
   },
 ]);

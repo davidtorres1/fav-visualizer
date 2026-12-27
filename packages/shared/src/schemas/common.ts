@@ -1,7 +1,12 @@
 import { Type, type Static, type TSchema } from 'typebox';
 
-export const Uuid = Type.String({ format: 'uuid' });
+// The format alone also allows a `urn:uuid:` prefix, which PostgreSQL refuses.
+export const Uuid = Type.String({ format: 'uuid', pattern: '^[0-9a-fA-F-]{36}$' });
 export type Uuid = Static<typeof Uuid>;
+
+/** The path params of every `/:id` route. */
+export const IdParams = Type.Object({ id: Uuid }, { additionalProperties: false });
+export type IdParams = Static<typeof IdParams>;
 
 /** RFC 3339 timestamp, as the API serializes every date. */
 export const DateTime = Type.String({ format: 'date-time' });

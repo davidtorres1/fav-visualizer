@@ -6,8 +6,12 @@ export const BROWSERS = ['chrome', 'brave', 'edge', 'vivaldi', 'other'] as const
 export const Browser = Type.Enum([...BROWSERS]);
 export type Browser = Static<typeof Browser>;
 
-/** What the user calls a paired browser. */
-export const DeviceName = Type.String({ minLength: 1, maxLength: 100 });
+/** What the user calls a paired browser: not blank, and without control characters. */
+export const DeviceName = Type.String({
+  minLength: 1,
+  maxLength: 100,
+  pattern: '^[^\\u0000-\\u001f]*[^\\u0000-\\u001f\\s][^\\u0000-\\u001f]*$',
+});
 export type DeviceName = Static<typeof DeviceName>;
 
 export const Device = Type.Object(
@@ -40,7 +44,7 @@ export const PairRequest = Type.Object(
     code: Type.String({ minLength: 1, maxLength: 32 }),
     name: DeviceName,
     browser: Browser,
-    extensionVersion: Type.String({ minLength: 1, maxLength: 32 }),
+    extensionVersion: Type.String({ maxLength: 32, pattern: '^[0-9A-Za-z.+-]+$' }),
   },
   { additionalProperties: false },
 );

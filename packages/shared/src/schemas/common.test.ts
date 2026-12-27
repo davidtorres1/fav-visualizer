@@ -2,15 +2,16 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { TSchema } from 'typebox';
 import { Value } from 'typebox/value';
-import { DateTime, HttpUrl, PageQuery, Paginated, Title, Uuid } from './common.ts';
+import { DateTime, HttpUrl, IdParams, PageQuery, Paginated, Title, Uuid } from './common.ts';
 
 const schemaCases: [schemaName: string, testedSchema: TSchema, validValues: unknown[], invalidValues: unknown[]][] = [
   [
     'Uuid',
     Uuid,
     ['0190b6c4-7e3a-7c1d-8f2e-123456789abc'],
-    ['not-a-uuid', '0190b6c47e3a7c1d8f2e123456789abc', 42],
+    ['not-a-uuid', '0190b6c47e3a7c1d8f2e123456789abc', 'urn:uuid:0190b6c4-7e3a-7c1d-8f2e-123456789abc', 42],
   ],
+  ['IdParams', IdParams, [{ id: '0190b6c4-7e3a-7c1d-8f2e-123456789abc' }], [{ id: '7' }, {}]],
   [
     'DateTime',
     DateTime,
