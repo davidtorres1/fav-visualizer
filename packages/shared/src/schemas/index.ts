@@ -14,3 +14,4 @@ export * from './api/linkcheck.ts';
 export * from './api/cleanup.ts';
 export * from './api/tags.ts';
 export * from './api/tagging.ts';
+export * from './api/graph.ts';

@@ -22,6 +22,8 @@ import { createCleanupService } from './modules/cleanup/service.ts';
 import { createFetchScheduler } from './modules/content/fetch-scheduler.ts';
 import { devicesRoutes } from './modules/devices/routes.ts';
 import { createDevicesService } from './modules/devices/service.ts';
+import { graphRoutes } from './modules/graph/routes.ts';
+import { createGraphService } from './modules/graph/service.ts';
 import { healthRoutes } from './modules/health/routes.ts';
 import { createHub } from './modules/realtime/hub.ts';
 import { createCheckScheduler } from './modules/linkcheck/check-scheduler.ts';
@@ -136,6 +138,8 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   const snapshotService = createSnapshotService({ ...serviceDeps, bookmarksService, opsService });
 
+  const graphService = createGraphService({ ...appDeps, bookmarksService });
+
   const cleanupService = createCleanupService({ ...appDeps, bookmarksService });
 
   const ticketsService = createTicketsService(appDeps);
@@ -157,6 +161,8 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
   await app.register(bookmarksRoutes, { bookmarksService });
 
   await app.register(tagsRoutes, { tagsService, bookmarksService });
+
+  await app.register(graphRoutes, { graphService });
 
   await app.register(taggingRoutes, { taggingService });
 
