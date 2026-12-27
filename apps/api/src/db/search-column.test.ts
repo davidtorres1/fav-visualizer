@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { describe, test } from 'node:test';
+import { withOlderDb } from '../../test/helpers/older-db.ts';
 import { createBookmark } from '../../test/helpers/seed.ts';
-import { asOwnerOf, createFreshDatabase, createTestDb } from '../../test/helpers/test-db.ts';
-import { createDb, type Db } from './client.ts';
-import { migrate, MIGRATIONS_DIR } from './migrate.ts';
+import { asOwnerOf, createTestDb } from '../../test/helpers/test-db.ts';
+import type { Db } from './client.ts';
 
 const { db } = await createTestDb();
 
@@ -60,36 +57,18 @@ describe('the search column', () => {
   });
 
   test('is filled in for rows from before the migration, without marking them as changed', async () => {
-    const freshDatabase = await createFreshDatabase();
+    await withOlderDb('0003', async (ownerDb, applyRest) => {
+      const bookmarkId = await createBookmark(ownerDb, { title: 'Older bookmark' });
 
-    const olderMigrations = await mkdtemp(path.join(tmpdir(), 'fav-migrations-'));
-
-    const ownerPool = createDb({ DATABASE_URL: freshDatabase.url }, 'fav-migrate', { maxConnections: 1 });
-
-    try {
-      for (const fileName of (await readdir(MIGRATIONS_DIR)).filter((name) => name < '0003')) {
-        await copyFile(path.join(MIGRATIONS_DIR, fileName), path.join(olderMigrations, fileName));
-      }
-
-      await migrate(ownerPool, { dir: olderMigrations });
-
-      const bookmarkId = await createBookmark(ownerPool, { title: 'Older bookmark' });
-
-      const readUpdatedAt = () => ownerPool`select updated_at from bookmarks where id = ${bookmarkId}`;
+      const readUpdatedAt = () => ownerDb`select updated_at from bookmarks where id = ${bookmarkId}`;
 
       const [rowBefore] = await readUpdatedAt();
 
-      await migrate(ownerPool);
+      await applyRest();
 
-      assert.deepEqual(await findIds(ownerPool, 'older'), [bookmarkId]);
+      assert.deepEqual(await findIds(ownerDb, 'older'), [bookmarkId]);
       assert.deepEqual((await readUpdatedAt())[0], rowBefore);
-    } finally {
-      await ownerPool.end();
-
-      await freshDatabase.drop();
-
-      await rm(olderMigrations, { recursive: true });
-    }
+    });
   });
 });
 
