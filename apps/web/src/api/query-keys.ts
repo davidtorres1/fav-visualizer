@@ -8,5 +8,7 @@ export const queryKeys = {
   /** Every list of bookmarks. */
   bookmarkLists: ['bookmark-list'] as const,
   bookmarkList: (listQuery: object) => ['bookmark-list', listQuery] as const,
+  /** Everything about one bookmark. */
+  bookmark: (bookmarkId: string) => ['bookmark', bookmarkId] as const,
   folders: ['folders'] as const,
 };

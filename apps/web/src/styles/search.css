@@ -328,6 +328,27 @@
   overflow-wrap: anywhere;
 }
 
+/* Above the link that covers the row, like the domain. */
+.bookmark-more {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.bookmark-more:hover {
+  border-color: var(--ribbon);
+  color: var(--ink);
+}
+
 /* Above the link that covers the row. */
 .bookmark-domain {
   position: relative;

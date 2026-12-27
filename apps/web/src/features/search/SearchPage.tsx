@@ -2,6 +2,8 @@ import '../../styles/search.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useWideScreen } from '../../lib/use-wide-screen.ts';
+import { BookmarkPanel } from '../bookmark/BookmarkPanel.tsx';
+import { useOpenBookmark } from '../bookmark/use-open-bookmark.ts';
 import { useBookmarks, useFolderTrees } from './api.ts';
 import { BookmarkList } from './BookmarkList.tsx';
 import { Filters } from './Filters.tsx';
@@ -13,6 +15,8 @@ import { useSearchFilters, type FilterChange } from './search-filters.ts';
 /** The main screen: finding a bookmark fast. */
 export function SearchPage() {
   const { searchFilters, locationKey, isFromSearchBox, setSearchText, changeFilters } = useSearchFilters();
+
+  const { openBookmarkId, openBookmark, closeBookmark } = useOpenBookmark();
 
   const bookmarksQuery = useBookmarks(searchFilters);
 
@@ -180,6 +184,7 @@ export function SearchPage() {
               onSelectDomain={(domain) => {
                 filter({ domain });
               }}
+              onOpenDetails={openBookmark}
             />
             {hasNextPage && (
               <LoadMoreButton
@@ -191,6 +196,9 @@ export function SearchPage() {
           </div>
         )}
       </div>
+      {openBookmarkId !== null && (
+        <BookmarkPanel key={openBookmarkId} bookmarkId={openBookmarkId} onClose={closeBookmark} />
+      )}
     </section>
   );
 }
