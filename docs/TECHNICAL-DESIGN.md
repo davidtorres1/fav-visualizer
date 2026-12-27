@@ -278,7 +278,7 @@ sync_snapshot_nodes                  -- staging for multi-part snapshots, cleare
   PRIMARY KEY (device_id, snapshot_id, node_id)
 
 ws_tickets                           -- single-use WebSocket tickets, pruned daily
-  ticket_hash (pk), device_id (nullable: null for web sessions),
+  ticket_hash (pk), device_id (FK cascade) or session_hash (FK cascade): one of them,
   expires_at, used_at (nullable)
 
 sync_events                          -- idempotency log, pruned after 30 days
@@ -494,9 +494,9 @@ Op = { id, type: 'create', bookmarkId, url, title, parentNodeId? }   // parentNo
 | Method & path | Auth | Notes |
 |---|---|---|
 | `POST /v1/ws-ticket` | web or extension | `{ ticket, expiresAt }`: single-use, 30 s, stored hashed in `ws_tickets`. Needed because a browser WebSocket can't send headers. |
-| `GET /v1/ws?ticket=` | ticket | Upgrade. Clients send `{ type: 'ping' }` every 20 s (keeps the MV3 service worker alive). |
+| `GET /v1/ws?ticket=` | ticket | Upgrade. Clients send `{ type: 'ping' }` every 20 s (keeps the MV3 service worker alive) and get `{ type: 'pong' }`. The server drops sockets that go silent, and closes those of a disconnected browser or an ended login. What happened before a socket opened isn't sent again: clients fetch once it's open. |
 
-Server messages: `{ type: 'ops_available' }` (devices); `{ type: 'bookmarks_changed', ids }`, `{ type: 'tagging_progress', pending, done }`, `{ type: 'devices_changed' }` (web).
+Server messages: `{ type: 'ops_available' }` (devices); `{ type: 'bookmarks_changed', ids }` (no ids: too many to list, so anything may have changed), `{ type: 'tagging_progress', pending, done }`, `{ type: 'devices_changed' }` (web).
 
 ### Bookmarks (web)
 | Method & path | Request | Response |

@@ -2,6 +2,7 @@ import type { Db } from '../../db/client.ts';
 import type { Clock } from '../../lib/clock.ts';
 import { newId } from '../../lib/ids.ts';
 import type { BookmarksService, IncomingBookmark } from '../bookmarks/service.ts';
+import type { Notifier } from '../realtime/notifier.ts';
 import { decideAfterRemoval, decideEvent } from './conflicts.ts';
 import type { OpsService } from './ops-service.ts';
 import { syncRepo, type BrowserCopy, type PlacementRow } from './repo.ts';
@@ -18,6 +19,7 @@ export interface CopyWriterDeps {
   clock: Clock;
   bookmarksService: BookmarksService;
   opsService: OpsService;
+  notifier: Notifier;
 }
 
 /** The browser whose copies are written. */
@@ -33,11 +35,27 @@ export interface CopyOwner {
 export function createCopyWriter(
   transaction: Db,
   { deviceId, sourceId }: CopyOwner,
-  { clock, bookmarksService, opsService }: CopyWriterDeps,
+  { clock, bookmarksService, opsService, notifier }: CopyWriterDeps,
 ) {
   const repo = syncRepo(transaction);
 
+  const changedBookmarkIds = new Set<string>();
+
   const copyWriter = {
+    /** Remembers bookmarks whose copies or fields changed, for `announceChanges`. */
+    noteChanges(bookmarkIds: string[]) {
+      for (const bookmarkId of bookmarkIds) {
+        changedBookmarkIds.add(bookmarkId);
+      }
+    },
+
+    /** Tells the web app, once everything is written. */
+    async announceChanges() {
+      if (changedBookmarkIds.size > 0) {
+        await notifier.notify(transaction, { type: 'bookmarks_changed', ids: [...changedBookmarkIds] });
+      }
+    },
+
     /**
      * Records copies the server doesn't have yet. Returns how many: not those the
      * app is about to remove, whose bookmark was deleted for good. They would
@@ -119,31 +137,24 @@ export function createCopyWriter(
 
       await opsService.enqueueRemoveOpsForNodes(transaction, sourceId, nodeIdsToRemove);
 
-      return [...new Set(newPlacements.map((newPlacement) => newPlacement.bookmarkId))];
+      const placedBookmarkIds = [...new Set(newPlacements.map((newPlacement) => newPlacement.bookmarkId))];
+
+      copyWriter.noteChanges(placedBookmarkIds);
+
+      return placedBookmarkIds;
     },
 
-    /**
-     * Forgets copies the browser no longer has. Those that the app removed don't
-     * count as deleted by the user: the bookmark may have been restored since.
-     */
+    /** Forgets copies the browser no longer has. */
     async removeCopies(removedPlacements: PlacementRow[]) {
       await repo.deletePlacements(removedPlacements.map((placement) => placement.id));
 
-      const removeOps = await opsService.findRemoveOps(
-        transaction,
-        deviceId,
-        removedPlacements.map((placement) => placement.nodeId),
-      );
-
-      const nodeIdsRemovedByApp = new Set(removeOps.map((removeOp) => removeOp.nodeId));
-
-      const deletedByUser = removedPlacements.filter(({ nodeId }) => !nodeIdsRemovedByApp.has(nodeId));
-
-      await copyWriter.trashOrphans([...new Set(deletedByUser.map((placement) => placement.bookmarkId))]);
+      await copyWriter.trashOrphans([...new Set(removedPlacements.map((placement) => placement.bookmarkId))]);
     },
 
     /** Rule 3, for bookmarks that just lost a copy. */
     async trashOrphans(bookmarkIds: string[]) {
+      copyWriter.noteChanges(bookmarkIds);
+
       const placementCounts = await repo.countPlacements(bookmarkIds);
 
       const orphanedIds = bookmarkIds.filter(

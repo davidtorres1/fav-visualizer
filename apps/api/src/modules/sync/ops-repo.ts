@@ -31,35 +31,48 @@ export interface TargetDevice {
 }
 
 export function opsRepo(db: Db) {
-  /** One `remove` per matching placement `p`, unless it's waiting already. */
-  async function insertRemoveOpsWhere(placementCondition: PendingQuery<Row[]>, sourceKinds: SourceKind[]) {
-    await db`
-      insert into sync_ops (device_id, type, bookmark_id, payload)
-      select d.id, 'remove', p.bookmark_id,
-             jsonb_strip_nulls(jsonb_build_object('nodeId', p.external_id, 'parentNodeId', p.parent_external_id))
-      from placements p
-      join sources s on s.id = p.source_id
-      join devices d on d.id = s.device_id
-      where ${placementCondition}
-        and s.kind = any(${sourceKinds}::text[])
-        and d.revoked_at is null
-        and not exists (
-          select 1 from sync_ops waiting
-          where waiting.device_id = d.id and waiting.type = 'remove' and waiting.status = 'pending'
-            and waiting.payload ->> 'nodeId' = p.external_id
-        )
-      order by p.bookmark_id, p.id`;
+  /** One `remove` per matching placement `p`, unless it's waiting already. Returns the devices with new ones. */
+  async function insertRemoveOpsWhere(
+    placementCondition: PendingQuery<Row[]>,
+    sourceKinds: SourceKind[],
+  ): Promise<string[]> {
+    const targetDevices = await db<{ deviceId: string }[]>`
+      with new_ops as (
+        insert into sync_ops (device_id, type, bookmark_id, payload)
+        select d.id, 'remove', p.bookmark_id,
+               jsonb_strip_nulls(jsonb_build_object('nodeId', p.external_id, 'parentNodeId', p.parent_external_id))
+        from placements p
+        join sources s on s.id = p.source_id
+        join devices d on d.id = s.device_id
+        where ${placementCondition}
+          and s.kind = any(${sourceKinds}::text[])
+          and d.revoked_at is null
+          and not exists (
+            select 1 from sync_ops waiting
+            where waiting.device_id = d.id and waiting.type = 'remove' and waiting.status = 'pending'
+              and waiting.payload ->> 'nodeId' = p.external_id
+          )
+        order by p.bookmark_id, p.id
+        returning device_id
+      )
+      select distinct device_id from new_ops`;
+
+    return targetDevices.map((targetDevice) => targetDevice.deviceId);
   }
 
   return {
     /** Removes every copy of the bookmarks. */
-    async insertRemoveOps(bookmarkIds: string[], sourceKinds: SourceKind[]) {
-      await insertRemoveOpsWhere(db`p.bookmark_id = any(${bookmarkIds}::uuid[])`, sourceKinds);
+    async insertRemoveOps(bookmarkIds: string[], sourceKinds: SourceKind[]): Promise<string[]> {
+      return insertRemoveOpsWhere(db`p.bookmark_id = any(${bookmarkIds}::uuid[])`, sourceKinds);
     },
 
     /** Removes these copies in one source. */
-    async insertRemoveOpsForNodes(sourceId: string, nodeIds: string[], sourceKinds: SourceKind[]) {
-      await insertRemoveOpsWhere(
+    async insertRemoveOpsForNodes(
+      sourceId: string,
+      nodeIds: string[],
+      sourceKinds: SourceKind[],
+    ): Promise<string[]> {
+      return insertRemoveOpsWhere(
         db`p.source_id = ${sourceId} and p.external_id = any(${nodeIds}::text[])`,
         sourceKinds,
       );
@@ -141,32 +154,38 @@ export function opsRepo(db: Db) {
       title: string,
       sourceKinds: SourceKind[],
       onlyPlacementId: string | null = null,
-    ) {
-      await db`
-        insert into sync_ops (device_id, type, bookmark_id, payload)
-        select d.id, 'update', p.bookmark_id, jsonb_build_object('nodeId', p.external_id, 'title', ${title}::text)
-        from placements p
-        join sources s on s.id = p.source_id
-        join devices d on d.id = s.device_id
-        where p.bookmark_id = ${bookmarkId}
-          and (${onlyPlacementId}::uuid is null or p.id = ${onlyPlacementId})
-          and s.kind = any(${sourceKinds}::text[])
-          and d.revoked_at is null
-          and ${title} is distinct from coalesce(
-            (select waiting.payload ->> 'title' from sync_ops waiting
-             where waiting.device_id = d.id and waiting.type = 'update' and waiting.status = 'pending'
-               and waiting.payload ->> 'nodeId' = p.external_id
-             order by waiting.id desc
-             limit 1),
-            p.title
-          )
-          -- Those are going, so a new title would come too late.
-          and not exists (
-            select 1 from sync_ops removal
-            where removal.device_id = d.id and removal.type = 'remove' and removal.status = 'pending'
-              and removal.payload ->> 'nodeId' = p.external_id
-          )
-        order by p.id`;
+    ): Promise<string[]> {
+      const targetDevices = await db<{ deviceId: string }[]>`
+        with new_ops as (
+          insert into sync_ops (device_id, type, bookmark_id, payload)
+          select d.id, 'update', p.bookmark_id, jsonb_build_object('nodeId', p.external_id, 'title', ${title}::text)
+          from placements p
+          join sources s on s.id = p.source_id
+          join devices d on d.id = s.device_id
+          where p.bookmark_id = ${bookmarkId}
+            and (${onlyPlacementId}::uuid is null or p.id = ${onlyPlacementId})
+            and s.kind = any(${sourceKinds}::text[])
+            and d.revoked_at is null
+            and ${title} is distinct from coalesce(
+              (select waiting.payload ->> 'title' from sync_ops waiting
+               where waiting.device_id = d.id and waiting.type = 'update' and waiting.status = 'pending'
+                 and waiting.payload ->> 'nodeId' = p.external_id
+               order by waiting.id desc
+               limit 1),
+              p.title
+            )
+            -- Those are going, so a new title would come too late.
+            and not exists (
+              select 1 from sync_ops removal
+              where removal.device_id = d.id and removal.type = 'remove' and removal.status = 'pending'
+                and removal.payload ->> 'nodeId' = p.external_id
+            )
+          order by p.id
+          returning device_id
+        )
+        select distinct device_id from new_ops`;
+
+      return targetDevices.map((targetDevice) => targetDevice.deviceId);
     },
 
     /** The devices with a `create` for the bookmark that they haven't done yet. */

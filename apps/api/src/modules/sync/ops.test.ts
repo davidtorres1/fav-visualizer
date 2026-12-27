@@ -6,13 +6,14 @@ import { respondAfterLockWait } from '../../../test/helpers/locked-writes.ts';
 import { createBookmark, createDevice, createPlacement, createSession } from '../../../test/helpers/seed.ts';
 import { createSimDevice } from '../../../test/helpers/sim-device.ts';
 import { SESSION_COOKIE } from '../../plugins/auth.ts';
+import { createNotifier } from '../realtime/notifier.ts';
 import { createOpsService } from './ops-service.ts';
 
 const testApp = await buildTestApp();
 
 const { app, db, clock } = testApp;
 
-const opsService = createOpsService({ db, clock });
+const opsService = createOpsService({ db, clock, notifier: createNotifier() });
 
 afterEach(async () => {
   await db`delete from bookmarks`;

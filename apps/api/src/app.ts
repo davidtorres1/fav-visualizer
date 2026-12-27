@@ -19,6 +19,10 @@ import { createBookmarksService } from './modules/bookmarks/service.ts';
 import { devicesRoutes } from './modules/devices/routes.ts';
 import { createDevicesService } from './modules/devices/service.ts';
 import { healthRoutes } from './modules/health/routes.ts';
+import { createHub } from './modules/realtime/hub.ts';
+import { createNotifier } from './modules/realtime/notifier.ts';
+import { realtimeRoutes } from './modules/realtime/routes.ts';
+import { createTicketsService } from './modules/realtime/tickets.ts';
 import { syncRoutes } from './modules/sync/routes.ts';
 import { createOpsService } from './modules/sync/ops-service.ts';
 import { createSyncService } from './modules/sync/service.ts';
@@ -27,6 +31,7 @@ import { authPlugin } from './plugins/auth.ts';
 import { dbPlugin } from './plugins/db.ts';
 import { errorHandlerPlugin, handleRouterError } from './plugins/error-handler.ts';
 import { rateLimitPlugin } from './plugins/rate-limit.ts';
+import { realtimePlugin } from './plugins/realtime.ts';
 import { requestLogPlugin } from './plugins/request-log.ts';
 
 export interface AppDeps {
@@ -85,17 +90,25 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   await app.register(rateLimitPlugin);
 
-  const authService = createAuthService(appDeps);
+  const serviceDeps = { ...appDeps, notifier: createNotifier() };
 
-  const devicesService = createDevicesService(appDeps);
+  const authService = createAuthService(serviceDeps);
 
-  const opsService = createOpsService(appDeps);
+  const devicesService = createDevicesService(serviceDeps);
 
-  const bookmarksService = createBookmarksService({ ...appDeps, opsService });
+  const opsService = createOpsService(serviceDeps);
 
-  const syncService = createSyncService({ ...appDeps, bookmarksService, opsService });
+  const bookmarksService = createBookmarksService({ ...serviceDeps, opsService });
 
-  const snapshotService = createSnapshotService({ ...appDeps, bookmarksService, opsService });
+  const syncService = createSyncService({ ...serviceDeps, bookmarksService, opsService });
+
+  const snapshotService = createSnapshotService({ ...serviceDeps, bookmarksService, opsService });
+
+  const ticketsService = createTicketsService(appDeps);
+
+  const hub = createHub(appDeps);
+
+  await app.register(realtimePlugin, { hub });
 
   await app.register(authPlugin, { authService, devicesService });
 
@@ -108,6 +121,8 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
   await app.register(bookmarksRoutes, { bookmarksService });
 
   await app.register(syncRoutes, { syncService, snapshotService, opsService });
+
+  await app.register(realtimeRoutes, { ticketsService, hub });
 
   if (extraRoutes) {
     await app.register(extraRoutes);

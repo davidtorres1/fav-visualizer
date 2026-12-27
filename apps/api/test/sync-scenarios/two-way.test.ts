@@ -228,7 +228,7 @@ describe('restoring', () => {
     }
   });
 
-  test('a browser that reports late what the app removed does not trash it again', async () => {
+  test('a browser that reports what the app removed does not trash it again', async () => {
     const work = await pairBrowser();
 
     work.add(PAGE_URL);
@@ -242,13 +242,54 @@ describe('restoring', () => {
     await deleteInApp(bookmarkId);
     await restoreInApp(bookmarkId);
 
-    const opResults = await work.applyWaitingOps();
-
-    // The new copy failed, so there is none left.
-    await work.ackOps(opResults[0]!, { opId: opResults[1]!.opId, status: 'failed' });
+    // Before the new copy is there, so the waiting op has to count as one.
     await work.sendEvents(work.removed({ nodeId: nodeId! }));
 
-    assert.equal((await listBookmarks())[0]?.[2], 'active');
+    assert.deepEqual(await listBookmarks(), [[PAGE_URL, 'A bookmark', 'active', 0]]);
+
+    await work.sendSnapshot([]);
+    await work.sync();
+
+    assert.deepEqual(await listBookmarks(), [[PAGE_URL, 'A bookmark', 'active', 1]]);
+  });
+
+  test('the last copy going by an op trashes a bookmark that a browser had brought back', async () => {
+    const { work, home, bookmarkId } = await pairTwoWithPage();
+
+    await deleteInApp(bookmarkId);
+
+    await home.sync();
+
+    home.add(PAGE_URL);
+    home.delete(PAGE_URL);
+
+    await home.sync();
+    await work.sync();
+
+    assert.deepEqual(await listBookmarks(), [[PAGE_URL, 'Page', 'trashed', 0]]);
+  });
+
+  test('uses the folder it was in last', async () => {
+    const work = await pairBrowser();
+
+    work.add(PAGE_URL, 'Page', '1');
+
+    await work.sync();
+
+    const bookmarkId = await findBookmarkId(PAGE_URL);
+
+    await deleteInApp(bookmarkId);
+    await work.sync();
+
+    work.add(PAGE_URL, 'Page', '2');
+
+    await work.sync();
+    await deleteInApp(bookmarkId);
+    await work.sync();
+    await restoreInApp(bookmarkId);
+    await work.sync();
+
+    assert.deepEqual(work.listNodes(), [[PAGE_URL, 'Page', '2']]);
   });
 });
 

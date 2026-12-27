@@ -181,6 +181,8 @@ export function createSnapshotService({ db, ...copyWriterDeps }: CopyWriterDeps 
 
     await copyWriter.trashOrphans([...bookmarkIdsLosingCopy]);
 
+    await copyWriter.announceChanges();
+
     return { created: createdCount, updated: changedCopies.length, removed: removedPlacements.length };
   }
 }

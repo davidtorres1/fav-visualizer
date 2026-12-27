@@ -55,6 +55,8 @@ export function createSyncService({ db, ...copyWriterDeps }: SyncServiceDeps) {
             }
           }
 
+          await eventApplier.finish();
+
           await repo.setLastSynced(sourceId, clock.now());
 
           return { accepted: acceptedCount, duplicates: syncEvents.length - acceptedCount };
@@ -70,6 +72,8 @@ export function createSyncService({ db, ...copyWriterDeps }: SyncServiceDeps) {
     const copyWriter = createCopyWriter(transaction, { deviceId, sourceId }, copyWriterDeps);
 
     return {
+      finish: () => copyWriter.announceChanges(),
+
       async apply(syncEvent: SyncEvent) {
         const knownPlacement = await repo.findPlacement(sourceId, cleanText(syncEvent.nodeId));
 
@@ -95,6 +99,8 @@ export function createSyncService({ db, ...copyWriterDeps }: SyncServiceDeps) {
         if (syncEvent.type !== 'removed' && knownPlacement.bookmarkStatus === 'trashed') {
           return;
         }
+
+        copyWriter.noteChanges([knownPlacement.bookmarkId]);
 
         switch (syncEvent.type) {
           case 'changed':
@@ -160,6 +166,8 @@ export function createSyncService({ db, ...copyWriterDeps }: SyncServiceDeps) {
           [{ ...browserCopy, id: newId(), bookmarkId: createOp.bookmarkId }],
           clock.now(),
         );
+
+        copyWriter.noteChanges([createOp.bookmarkId]);
       }
 
       await opsService.settleCreateOp(transaction, deviceId, createOp.id, browserCopy.nodeId);

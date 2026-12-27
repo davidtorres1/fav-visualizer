@@ -15,6 +15,7 @@ import { AppError } from '../../lib/app-error.ts';
 import { cleanText } from '../../lib/clean-text.ts';
 import type { Clock } from '../../lib/clock.ts';
 import { newId } from '../../lib/ids.ts';
+import type { Notifier } from '../realtime/notifier.ts';
 import { readOnlyKinds } from '../sources/registry.ts';
 import type { OpsService } from '../sync/ops-service.ts';
 import { decodeCursor, encodeCursor, type BookmarkSort } from './cursor.ts';
@@ -35,6 +36,7 @@ const MAX_URL_LENGTH = 4_096;
 export interface BookmarksServiceDeps {
   db: DbPool;
   clock: Clock;
+  notifier: Notifier;
   opsService: Pick<OpsService, 'enqueueCreateOps' | 'enqueueRemoveOps' | 'enqueueRestoreOps' | 'enqueueUpdateOps'>;
 }
 
@@ -52,7 +54,7 @@ export interface IncomingBookmark {
  * The merged bookmarks (TD §3 "bookmarks"). Methods that take a transaction
  * are for other modules' writes; the caller holds `lockBookmarkWrites`.
  */
-export function createBookmarksService({ db, clock, opsService }: BookmarksServiceDeps) {
+export function createBookmarksService({ db, clock, notifier, opsService }: BookmarksServiceDeps) {
   /** Runs `write` with the writes of browsers waiting. */
   function writeAlone<WriteResult>(write: (transaction: Db) => Promise<WriteResult>): Promise<WriteResult> {
     return withTxRetry(async () => {
@@ -67,12 +69,20 @@ export function createBookmarksService({ db, clock, opsService }: BookmarksServi
     });
   }
 
+  async function announceChanges(transaction: Db, bookmarkIds: string[]) {
+    if (bookmarkIds.length > 0) {
+      await notifier.notify(transaction, { type: 'bookmarks_changed', ids: bookmarkIds });
+    }
+  }
+
   /** Moves bookmarks to the trash and removes them from every browser. Returns how many weren't there yet. */
   async function trashInApp(bookmarkIds: string[], trashReason: TrashReason): Promise<number> {
     return writeAlone(async (transaction) => {
       const trashedIds = await bookmarksRepo(transaction).trash(bookmarkIds, trashReason, clock.now());
 
       await opsService.enqueueRemoveOps(transaction, trashedIds);
+
+      await announceChanges(transaction, trashedIds);
 
       return trashedIds.length;
     });
@@ -157,6 +167,8 @@ export function createBookmarksService({ db, clock, opsService }: BookmarksServi
 
         await opsService.enqueueCreateOps(transaction, { id: bookmarkId, url, title });
 
+        await announceChanges(transaction, [bookmarkId]);
+
         return bookmarkId;
       });
 
@@ -188,6 +200,8 @@ export function createBookmarksService({ db, clock, opsService }: BookmarksServi
         if (detailRow.status === 'active') {
           await opsService.enqueueUpdateOps(transaction, bookmarkId, newTitle);
         }
+
+        await announceChanges(transaction, [bookmarkId]);
       });
 
       return getDetail(bookmarkId);
@@ -213,6 +227,8 @@ export function createBookmarksService({ db, clock, opsService }: BookmarksServi
 
         if (restoredId !== undefined) {
           await opsService.enqueueRestoreOps(transaction, (await repo.findDetail(restoredId))!);
+
+          await announceChanges(transaction, [restoredId]);
         }
       });
 
@@ -221,7 +237,15 @@ export function createBookmarksService({ db, clock, opsService }: BookmarksServi
 
     /** The browsers still get the `remove` ops that are waiting. */
     async emptyTrash(): Promise<number> {
-      return writeAlone((transaction) => bookmarksRepo(transaction).purgeTrash(readOnlyKinds()));
+      return writeAlone(async (transaction) => {
+        const deletedCount = await bookmarksRepo(transaction).purgeTrash(readOnlyKinds());
+
+        if (deletedCount > 0) {
+          await notifier.notify(transaction, { type: 'bookmarks_changed', ids: [] });
+        }
+
+        return deletedCount;
+      });
     },
 
     async list(listQuery: BookmarkListQuery): Promise<BookmarkPage> {

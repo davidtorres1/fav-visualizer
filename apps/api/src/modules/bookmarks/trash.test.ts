@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
-import type { BookmarkDetail, BookmarkPage, ErrorEnvelope, Op } from '@fav/shared';
+import type { BookmarkDetail, BookmarkPage, ErrorEnvelope, Op, SourceKind } from '@fav/shared';
 import { buildTestApp } from '../../../test/helpers/app.ts';
 import { createBookmark, createDevice, createPlacement, createSession } from '../../../test/helpers/seed.ts';
 import { createSimDevice } from '../../../test/helpers/sim-device.ts';
 import { newId } from '../../lib/ids.ts';
 import { SESSION_COOKIE } from '../../plugins/auth.ts';
+import { createNotifier } from '../realtime/notifier.ts';
+import { bookmarksRepo } from './repo.ts';
 import { createBookmarksService } from './service.ts';
 
 const testApp = await buildTestApp();
@@ -136,6 +138,7 @@ describe('deleting', () => {
     const failingService = createBookmarksService({
       db,
       clock,
+      notifier: createNotifier(),
       opsService: {
         enqueueCreateOps: failToQueue,
         enqueueRemoveOps: failToQueue,
@@ -255,6 +258,31 @@ test('emptying the trash deletes for good, but browsers still remove their copie
   assert.deepEqual(await applyOps(work), ['remove']);
 });
 
+test('emptying the trash keeps a tombstone for copies that the app cannot remove', async () => {
+  const [xSource] = await db<{ id: string }[]>`
+    insert into sources (id, kind, name, account_id) values (${newId()}, 'x', 'X', '1') returning id`;
+
+  const [trashedId, activeId] = [
+    await createBookmark(db, { trashedAt: new Date() }),
+    await createBookmark(db),
+  ];
+
+  await createPlacement(db, { bookmarkId: trashedId, sourceId: xSource!.id, externalId: '1' });
+  await createPlacement(db, { bookmarkId: activeId, sourceId: xSource!.id, externalId: '2' });
+
+  assert.equal(await bookmarksRepo(db).purgeTrash(['x'] as string[] as SourceKind[]), 1);
+
+  const leftPlacements = await db`select external_id, bookmark_id from placements order by external_id`;
+
+  assert.deepEqual(
+    leftPlacements.map((leftPlacement) => ({ ...leftPlacement })),
+    [
+      { externalId: '1', bookmarkId: null },
+      { externalId: '2', bookmarkId: activeId },
+    ],
+  );
+});
+
 test('a browser cannot delete, restore or empty the trash', async () => {
   const { deviceToken } = await createDevice(db);
 
@@ -263,6 +291,7 @@ test('a browser cannot delete, restore or empty the trash', async () => {
   for (const [method, url] of [
     ['DELETE', `/v1/bookmarks/${bookmarkId}`],
     ['POST', `/v1/bookmarks/${bookmarkId}/restore`],
+    ['POST', '/v1/bookmarks/bulk-delete'],
     ['DELETE', '/v1/trash'],
   ] as const) {
     const response = await app.inject({ method, url, headers: { authorization: `Bearer ${deviceToken}` } });

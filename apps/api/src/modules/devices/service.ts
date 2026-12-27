@@ -6,6 +6,7 @@ import { AppError } from '../../lib/app-error.ts';
 import type { Clock } from '../../lib/clock.ts';
 import { newId } from '../../lib/ids.ts';
 import { hashSecret, newSecret } from '../../lib/secrets.ts';
+import type { Notifier } from '../realtime/notifier.ts';
 import { newPairingCode, normalizePairingCode } from './pairing-code.ts';
 import { devicesRepo, type DeviceRow } from './repo.ts';
 
@@ -15,7 +16,7 @@ const LAST_SEEN_INTERVAL_MS = 60 * 1000;
 export type DevicesService = ReturnType<typeof createDevicesService>;
 
 /** Pairing, device tokens and device management (TD §3 "devices"). */
-export function createDevicesService({ db, clock }: { db: DbPool; clock: Clock }) {
+export function createDevicesService({ db, clock, notifier }: { db: DbPool; clock: Clock; notifier: Notifier }) {
   const devices = devicesRepo(db);
 
   return {
@@ -63,6 +64,8 @@ export function createDevicesService({ db, clock }: { db: DbPool; clock: Clock }
         });
 
         await pairingDevices.insertBrowserSource(newId(), deviceId, name, createdAt);
+
+        await notifier.notify(transaction, { type: 'devices_changed' });
       });
 
       return { deviceId, token: deviceToken };
@@ -73,7 +76,11 @@ export function createDevicesService({ db, clock }: { db: DbPool; clock: Clock }
     },
 
     async rename(deviceId: string, name: string): Promise<Device> {
-      const renamedDevice = await db.begin((transaction) => devicesRepo(transaction).rename(deviceId, name));
+      const renamedDevice = await db.begin(async (transaction) => {
+        await notifier.notify(transaction, { type: 'devices_changed' });
+
+        return devicesRepo(transaction).rename(deviceId, name);
+      });
 
       if (!renamedDevice) {
         throw deviceNotFound();
@@ -96,6 +103,13 @@ export function createDevicesService({ db, clock }: { db: DbPool; clock: Clock }
           }
 
           await revokingDevices.deleteSyncState(deviceId);
+
+          await notifier.notify(transaction, { type: 'device_revoked', deviceId });
+
+          await notifier.notify(transaction, { type: 'devices_changed' });
+
+          // Each of its bookmarks lost a source.
+          await notifier.notify(transaction, { type: 'bookmarks_changed', ids: [] });
         }),
       );
     },

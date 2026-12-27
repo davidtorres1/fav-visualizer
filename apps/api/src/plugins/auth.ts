@@ -3,6 +3,7 @@ import type { FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import type { AuthService } from '../modules/auth/service.ts';
 import type { DevicesService } from '../modules/devices/service.ts';
+import type { Caller } from '../modules/realtime/tickets.ts';
 
 export const SESSION_COOKIE = 'fav_session';
 
@@ -16,9 +17,10 @@ export const sessionCookieOptions = {
 
 /**
  * Who may call a route: anyone, the web app with its session cookie, or an
- * extension with its device token. One never works in place of the other.
+ * extension with its device token. One only works in place of the other on
+ * `session_or_device` routes, where a token counts before a cookie.
  */
-export type RouteAuth = 'none' | 'session' | 'device';
+export type RouteAuth = 'none' | 'session' | 'device' | 'session_or_device';
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -29,6 +31,8 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** The calling device. Only set on routes with `auth: 'device'`; reading it elsewhere throws. */
     deviceId: string;
+    /** Who is calling. Reading it on a route with `auth: 'none'` throws. */
+    caller: Caller;
   }
 }
 
@@ -37,17 +41,29 @@ export const authPlugin = fp<{ authService: AuthService; devicesService: Devices
   async (app, { authService, devicesService }) => {
     await app.register(fastifyCookie);
 
-    const deviceIds = new WeakMap<FastifyRequest, string>();
+    const callers = new WeakMap<FastifyRequest, Caller>();
 
     app.decorateRequest('deviceId', {
       getter() {
-        const deviceId = deviceIds.get(this);
+        const caller = callers.get(this);
 
-        if (deviceId === undefined) {
+        if (caller?.type !== 'device') {
           throw new Error('request.deviceId is only available on routes with auth: device');
         }
 
-        return deviceId;
+        return caller.deviceId;
+      },
+    });
+
+    app.decorateRequest('caller', {
+      getter() {
+        const caller = callers.get(this);
+
+        if (!caller) {
+          throw new Error('request.caller is not available on routes with auth: none');
+        }
+
+        return caller;
       },
     });
 
@@ -59,17 +75,21 @@ export const authPlugin = fp<{ authService: AuthService; devicesService: Devices
 
     app.addHook('onRequest', async (request) => {
       // The 404 handler has no route config, and nothing to protect.
-      if (request.is404 || request.routeOptions.config.auth === 'none') {
+      const routeAuth = request.is404 ? 'none' : request.routeOptions.config.auth;
+
+      if (routeAuth === 'none') {
         return;
       }
 
-      if (request.routeOptions.config.auth === 'device') {
-        deviceIds.set(request, await devicesService.requireDevice(readBearerToken(request)));
+      const isDeviceCall =
+        routeAuth === 'device' || (routeAuth === 'session_or_device' && request.headers.authorization !== undefined);
 
-        return;
-      }
-
-      await authService.requireSession(request.cookies[SESSION_COOKIE]);
+      callers.set(
+        request,
+        isDeviceCall
+          ? { type: 'device', deviceId: await devicesService.requireDevice(readBearerToken(request)) }
+          : { type: 'session', sessionHash: await authService.requireSession(request.cookies[SESSION_COOKIE]) },
+      );
     });
   },
   { name: 'auth' },

@@ -7,6 +7,7 @@ import { cleanText } from '../../lib/clean-text.ts';
 import type { Clock } from '../../lib/clock.ts';
 import { newId } from '../../lib/ids.ts';
 import { bookmarksRepo } from '../bookmarks/repo.ts';
+import type { Notifier } from '../realtime/notifier.ts';
 import { canWrite, sourceDefinitions } from '../sources/registry.ts';
 import type { SourceWriteAction } from '../sources/source-definition.ts';
 import { decideAfterRemoval } from './conflicts.ts';
@@ -16,6 +17,7 @@ import { syncRepo } from './repo.ts';
 export interface OpsServiceDeps {
   db: DbPool;
   clock: Clock;
+  notifier: Notifier;
 }
 
 export type OpsService = ReturnType<typeof createOpsService>;
@@ -25,7 +27,18 @@ export type OpsService = ReturnType<typeof createOpsService>;
  * functions run in the transaction of the change they belong to, which must hold
  * `lockBookmarkWrites`: a device's cursor relies on op ids appearing in order.
  */
-export function createOpsService({ db, clock }: OpsServiceDeps) {
+export function createOpsService({ db, clock, notifier }: OpsServiceDeps) {
+  /** Tells these browsers to fetch their ops, and the web app that their counts changed. */
+  async function announceOps(transaction: Db, deviceIds: string[]) {
+    if (deviceIds.length === 0) {
+      return;
+    }
+
+    await notifier.notify(transaction, { type: 'ops_available', deviceIds });
+
+    await notifier.notify(transaction, { type: 'devices_changed' });
+  }
+
   /** Adds the bookmark to every browser, by default into its fav-visualizer folder. */
   async function enqueueCreateOps(
     transaction: Db,
@@ -40,20 +53,29 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
       ...(await repo.listDevicesKeepingCopy(id)),
     ]);
 
-    for (const { deviceId } of await repo.listTargetDevices(writableKinds('create'))) {
-      if (devicesToSkip.has(deviceId)) {
-        continue;
-      }
+    const targetDeviceIds = (await repo.listTargetDevices(writableKinds('create')))
+      .map((targetDevice) => targetDevice.deviceId)
+      .filter((deviceId) => !devicesToSkip.has(deviceId));
 
+    for (const deviceId of targetDeviceIds) {
       const parentNodeId = parentNodeIdByDevice.get(deviceId);
 
       await repo.insertCreateOp(deviceId, id, { url, title, ...(parentNodeId === undefined ? {} : { parentNodeId }) });
     }
+
+    await announceOps(transaction, targetDeviceIds);
   }
 
   /** Gives every copy of the bookmark the new title, or only the copy of one placement. */
   async function enqueueUpdateOps(transaction: Db, bookmarkId: string, title: string, onlyPlacementId?: string) {
-    await opsRepo(transaction).insertUpdateOps(bookmarkId, title, writableKinds('updateTitle'), onlyPlacementId);
+    const deviceIds = await opsRepo(transaction).insertUpdateOps(
+      bookmarkId,
+      title,
+      writableKinds('updateTitle'),
+      onlyPlacementId,
+    );
+
+    await announceOps(transaction, deviceIds);
   }
 
   return {
@@ -71,12 +93,18 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
 
     /** Removes every copy of the bookmarks. */
     async enqueueRemoveOps(transaction: Db, bookmarkIds: string[]) {
-      await opsRepo(transaction).insertRemoveOps(bookmarkIds, writableKinds('remove'));
+      await announceOps(
+        transaction,
+        await opsRepo(transaction).insertRemoveOps(bookmarkIds, writableKinds('remove')),
+      );
     },
 
     /** Removes these copies in one source, and leaves the bookmark's other copies alone. */
     async enqueueRemoveOpsForNodes(transaction: Db, sourceId: string, nodeIds: string[]) {
-      await opsRepo(transaction).insertRemoveOpsForNodes(sourceId, nodeIds, writableKinds('remove'));
+      await announceOps(
+        transaction,
+        await opsRepo(transaction).insertRemoveOpsForNodes(sourceId, nodeIds, writableKinds('remove')),
+      );
     },
 
     enqueueUpdateOps,
@@ -127,6 +155,8 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
 
       if (bookmark?.status !== 'active') {
         await opsRepo(transaction).insertRemoveOp(deviceId, createOp.bookmarkId, nodeId);
+
+        await announceOps(transaction, [deviceId]);
       }
     },
 
@@ -152,6 +182,8 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
 
           const repo = opsRepo(transaction);
 
+          const changedBookmarkIds = new Set<string>();
+
           for (const opResult of opResults) {
             const cleanResult = opResult.error === undefined ? opResult : { ...opResult, error: cleanText(opResult.error) };
 
@@ -160,8 +192,16 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
             // Null also when the browser repeats an ack, because the answer got lost.
             if (ackedOp && opResult.status !== 'failed') {
               await applyAckedOp(transaction, { deviceId, sourceId }, ackedOp, opResult);
+
+              changedBookmarkIds.add(ackedOp.bookmarkId);
             }
           }
+
+          if (changedBookmarkIds.size > 0) {
+            await notifier.notify(transaction, { type: 'bookmarks_changed', ids: [...changedBookmarkIds] });
+          }
+
+          await notifier.notify(transaction, { type: 'devices_changed' });
 
           const opIds = opResults.map((opResult) => opResult.opId);
 
@@ -188,12 +228,15 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
       // Also when skipped: then the node was gone already.
       const losingBookmarkId = await repo.deletePlacement(sourceId, payload.nodeId!);
 
-      // The user gave the node another URL meanwhile. Rule 3, for the bookmark of that one.
-      if (losingBookmarkId !== null && losingBookmarkId !== bookmarkId) {
+      // Rule 3. Restored meanwhile, the bookmark may have lost its other copies
+      // too, or the user gave the node another URL, and with it another bookmark.
+      if (losingBookmarkId !== null) {
         const placementCounts = await syncRepo(transaction).countPlacements([losingBookmarkId]);
 
         if (decideAfterRemoval(placementCounts.get(losingBookmarkId) ?? 0) === 'trash') {
           await bookmarksRepo(transaction).trash([losingBookmarkId], 'source_removed', clock.now());
+
+          await notifier.notify(transaction, { type: 'bookmarks_changed', ids: [losingBookmarkId] });
         }
       }
 
@@ -251,11 +294,15 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
     if (bookmark?.status !== 'active') {
       await repo.insertRemoveOp(deviceId, bookmarkId, createdNodeId);
 
+      await announceOps(transaction, [deviceId]);
+
       return;
     }
 
     if (bookmark.title !== payload.title) {
       await repo.insertUpdateOp(deviceId, bookmarkId, createdNodeId, bookmark.title);
+
+      await announceOps(transaction, [deviceId]);
     }
   }
 }

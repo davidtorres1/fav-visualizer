@@ -13,8 +13,10 @@ testSchemaCases([
     name: 'ServerMessage',
     schema: ServerMessage,
     valid: [
+      { type: 'pong' },
       { type: 'ops_available' },
       { type: 'bookmarks_changed', ids: ['0190b6c4-7e3a-7c1d-8f2e-123456789abc'] },
+      { type: 'bookmarks_changed', ids: [] },
       { type: 'tagging_progress', pending: 3, done: 0 },
       { type: 'devices_changed' },
     ],

@@ -12,6 +12,7 @@ export type ClientMessage = Static<typeof ClientMessage>;
 export const OpsAvailableMessage = Type.Object({ type: Type.Literal('ops_available') });
 export type OpsAvailableMessage = Static<typeof OpsAvailableMessage>;
 
+/** Without ids: many changed, or it isn't known which. Everything shown may be outdated. */
 export const BookmarksChangedMessage = Type.Object({
   type: Type.Literal('bookmarks_changed'),
   ids: Type.Array(Uuid),
@@ -28,8 +29,13 @@ export type TaggingProgressMessage = Static<typeof TaggingProgressMessage>;
 export const DevicesChangedMessage = Type.Object({ type: Type.Literal('devices_changed') });
 export type DevicesChangedMessage = Static<typeof DevicesChangedMessage>;
 
+/** The answer to a ping. */
+export const PongMessage = Type.Object({ type: Type.Literal('pong') });
+export type PongMessage = Static<typeof PongMessage>;
+
 /** Everything the server sends. The last three go to the web app only. */
 export const ServerMessage = Type.Union([
+  PongMessage,
   OpsAvailableMessage,
   BookmarksChangedMessage,
   TaggingProgressMessage,
