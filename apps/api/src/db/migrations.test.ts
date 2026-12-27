@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import { PostgresError } from 'postgres';
-import { createFreshDatabase, testDbConfig } from '../../test/helpers/test-db.ts';
+import { createFreshDatabase, databaseUrl, testDbConfig } from '../../test/helpers/test-db.ts';
 import { createDb, type DbPool } from './client.ts';
 import { migrate } from './migrate.ts';
 
@@ -17,11 +17,9 @@ describe('migrations', () => {
 
     ownerPool = createDb({ DATABASE_URL: freshDatabase.url }, 'fav-migrate', { statementTimeoutMs: 0 });
 
-    const appDatabaseUrl = new URL(testDbConfig.DATABASE_URL);
+    const databaseName = new URL(freshDatabase.url).pathname.slice(1);
 
-    appDatabaseUrl.pathname = new URL(freshDatabase.url).pathname;
-
-    appPool = createDb({ DATABASE_URL: appDatabaseUrl.href }, 'fav-api');
+    appPool = createDb({ DATABASE_URL: databaseUrl(testDbConfig.DATABASE_URL, databaseName) }, 'fav-api');
 
     await migrate(ownerPool);
   });

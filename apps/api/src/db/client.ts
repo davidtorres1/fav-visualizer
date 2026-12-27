@@ -37,15 +37,18 @@ export type AppName = 'fav-api' | 'fav-worker' | 'fav-migrate';
 export interface DbOptions {
   /** 10 s by default. The worker raises it for long jobs; 0 turns it off (migrations). */
   statementTimeoutMs?: number;
+  /** Pool size, 10 by default. */
+  maxConnections?: number;
 }
 
 /** One pool per process (TD §4.1). */
 export function createDb(
   dbConfig: Pick<Config, 'DATABASE_URL'>,
   appName: AppName,
-  { statementTimeoutMs = 10_000 }: DbOptions = {},
+  { statementTimeoutMs = 10_000, maxConnections = 10 }: DbOptions = {},
 ): DbPool {
   return postgres(dbConfig.DATABASE_URL, {
+    max: maxConnections,
     transform: postgres.camel,
     types: dbTypeParsers,
     connection: {

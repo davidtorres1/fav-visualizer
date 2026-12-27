@@ -1,0 +1,53 @@
+import { after } from 'node:test';
+import { buildApp, type App, type AppDeps, type BuildAppOptions } from '../../src/app.ts';
+import { loadConfig } from '../../src/config.ts';
+import type { DbPool } from '../../src/db/client.ts';
+import { createFakeClock, type FakeClock } from '../../src/lib/clock.ts';
+import { createMemoryLogger, type LoggedLine } from './fakes.ts';
+import { cloneTemplate } from './test-db.ts';
+
+export interface TestApp {
+  app: App;
+  db: DbPool;
+  clock: FakeClock;
+  loggedLines: LoggedLine[];
+}
+
+type AppOverrides = Partial<Omit<AppDeps, 'clock' | 'db' | 'logger'>> & { clock?: FakeClock };
+
+/**
+ * The real app on this file's own test database, with fakes for the rest.
+ * Call it at the top level of a test file: it's closed and dropped after the file.
+ */
+export async function buildTestApp(
+  appOverrides: AppOverrides = {},
+  buildOptions: BuildAppOptions = {},
+): Promise<TestApp> {
+  const testDb = await cloneTemplate();
+
+  const { loggedLines, logger } = createMemoryLogger();
+
+  const clock = appOverrides.clock ?? createFakeClock();
+
+  const appDeps: AppDeps = {
+    config: loadConfig({ DATABASE_URL: testDb.url, NODE_ENV: 'test' }),
+    ...appOverrides,
+    logger,
+    clock,
+    db: testDb.db,
+  };
+
+  const app = await buildApp(appDeps, buildOptions).catch(async (buildError: unknown) => {
+    await testDb.close();
+
+    throw buildError;
+  });
+
+  after(async () => {
+    await app.close();
+
+    await testDb.close();
+  });
+
+  return { app, db: testDb.db, clock, loggedLines };
+}

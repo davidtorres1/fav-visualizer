@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=../../.env src/server.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test",
+    "test": "node --test --test-global-setup=test/helpers/global-setup.ts \"{src,scripts,test}/**/*.test.ts\"",
+    "test:file": "node --test --test-global-setup=test/helpers/global-setup.ts",
     "lint": "eslint .",
     "db:migrate": "node --env-file-if-exists=../../.env src/db/migrate.ts",
     "db:new": "node scripts/db-new.ts"

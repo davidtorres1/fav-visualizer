@@ -2,37 +2,15 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import type { IncomingMessage } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
-import { after, before, describe, test } from 'node:test';
+import { describe, test } from 'node:test';
 import { setTimeout as sleepMs } from 'node:timers/promises';
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { ErrorEnvelope } from '@fav/shared';
 import type { InjectOptions } from 'fastify';
 import { Type } from 'typebox';
 import { Value } from 'typebox/value';
-import { testDbConfig } from '../test/helpers/test-db.ts';
-import { buildApp, type App, type AppDeps } from './app.ts';
-import { loadConfig } from './config.ts';
-import { createDb } from './db/client.ts';
+import { buildTestApp } from '../test/helpers/app.ts';
 import { AppError } from './lib/app-error.ts';
-import { createFakeClock } from './lib/clock.ts';
-import { createLogger } from './lib/logger.ts';
-
-const loggedLines: Record<string, unknown>[] = [];
-
-function createAppDeps(): AppDeps {
-  const memoryDestination = {
-    write: (jsonLine: string) => {
-      loggedLines.push(JSON.parse(jsonLine) as Record<string, unknown>);
-    },
-  };
-
-  return {
-    config: loadConfig({ ...testDbConfig, NODE_ENV: 'test' }),
-    db: createDb(testDbConfig, 'fav-api'),
-    clock: createFakeClock(),
-    logger: createLogger({ LOG_LEVEL: 'info' }, memoryDestination),
-  };
-}
 
 const OkResponse = Type.Object({ ok: Type.Boolean() }, { additionalProperties: false });
 
@@ -80,15 +58,9 @@ const probeRoutes: FastifyPluginAsyncTypebox = async (app) => {
   );
 };
 
+const { app, loggedLines } = await buildTestApp({}, { extraRoutes: probeRoutes });
+
 describe('buildApp', () => {
-  let app: App;
-
-  before(async () => {
-    app = await buildApp(createAppDeps(), { extraRoutes: probeRoutes });
-  });
-
-  after(() => app.close());
-
   async function injectExpectingError(injectOptions: InjectOptions | string) {
     const response = await app.inject(injectOptions);
 
@@ -247,32 +219,27 @@ describe('buildApp', () => {
   });
 });
 
-test('a route without a response schema fails buildApp', async (testContext) => {
-  const appDeps = createAppDeps();
-
-  testContext.after(() => appDeps.db.end());
-
+test('a route without a response schema fails buildApp', async () => {
   await assert.rejects(
-    buildApp(appDeps, {
-      extraRoutes: async (app) => {
-        app.get('/probe/no-schema', () => 'hi');
+    buildTestApp(
+      {},
+      {
+        extraRoutes: async (probeApp) => {
+          probeApp.get('/probe/no-schema', () => 'hi');
+        },
       },
-    }),
+    ),
     /GET \/probe\/no-schema has no response schema/,
   );
 });
 
 test('GET /healthz answers 503 UNAVAILABLE when the DB is closed', async () => {
-  const appDeps = createAppDeps();
+  const closedDbApp = await buildTestApp();
 
-  const app = await buildApp(appDeps);
+  await closedDbApp.db.end();
 
-  await appDeps.db.end();
-
-  const response = await app.inject('/healthz');
+  const response = await closedDbApp.app.inject('/healthz');
 
   assert.equal(response.statusCode, 503);
   assert.equal(response.json<ErrorEnvelope>().error.code, 'UNAVAILABLE');
-
-  await app.close();
 });
