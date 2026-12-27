@@ -1,13 +1,190 @@
 .search-page {
   display: grid;
   gap: 1rem 2.5rem;
-  max-width: 55rem;
+  max-width: 72rem;
   margin: 0 auto;
   padding: 2rem 1.5rem 4rem;
 }
 
 .search-main {
   min-width: 0;
+  /* Next to the folders, or alone in the middle when there are none. */
+  width: 100%;
+  max-width: 52rem;
+}
+
+.search-main:only-of-type {
+  justify-self: center;
+}
+
+.search-sidebar > summary {
+  color: var(--ink-soft);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.search-sidebar nav {
+  display: grid;
+  gap: 1.25rem;
+  padding-top: 0.75rem;
+}
+
+/* The width that use-wide-screen.ts also knows. */
+@media (min-width: 60rem) {
+  .search-page:has(.search-sidebar) {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .search-sidebar {
+    position: sticky;
+    top: 0;
+    max-height: 100dvh;
+    padding: 0.5rem 0.25rem 2rem;
+    overflow-y: auto;
+  }
+
+  .search-sidebar > summary {
+    display: none;
+  }
+
+  .search-sidebar nav {
+    padding-top: 0;
+  }
+}
+
+.folder-level {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder-level .folder-level {
+  padding-left: 0.875rem;
+}
+
+/* Deeper than this, there would be no room left for the names. */
+.folder-level .folder-level .folder-level .folder-level .folder-level .folder-level .folder-level .folder-level {
+  padding-left: 0;
+}
+
+.folder-row {
+  position: relative;
+  padding-left: 1.25rem;
+}
+
+.folder-browser,
+.folder-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.folder-browser {
+  font-weight: 600;
+}
+
+.folder-browser:hover,
+.folder-name:hover {
+  background: var(--surface);
+}
+
+.folder-browser[aria-pressed='true'],
+.folder-name[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: inset 3px 0 var(--ribbon);
+  font-weight: 600;
+}
+
+.folder-name > :first-child {
+  unicode-bidi: plaintext;
+}
+
+.folder-count {
+  flex: none;
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.folder-toggle {
+  position: absolute;
+  top: 0.25rem;
+  left: -0.125rem;
+  width: 1.375rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.folder-toggle::before {
+  content: '';
+  display: block;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin: 0 auto;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.folder-toggle[aria-expanded='true']::before {
+  transform: rotate(45deg);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  font-size: 0.9375rem;
+}
+
+.filter-status,
+.filter-chip {
+  max-width: 100%;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.filter-chip::after {
+  content: '×';
+  margin-left: 0.5rem;
+  color: var(--ink-soft);
+}
+
+.filter-chip:hover {
+  border-color: var(--ribbon);
+}
+
+.filter-clear {
+  padding: 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--ribbon);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
 }
 
 .search-box {
@@ -149,6 +326,21 @@
   color: var(--ink-soft);
   font-size: 0.875rem;
   overflow-wrap: anywhere;
+}
+
+/* Above the link that covers the row. */
+.bookmark-domain {
+  position: relative;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.bookmark-domain:hover {
+  color: var(--ink);
+  text-decoration: underline;
 }
 
 .load-more {

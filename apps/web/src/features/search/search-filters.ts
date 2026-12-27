@@ -5,7 +5,15 @@ import { useChangeUrlParams } from '../../lib/use-change-url-params.ts';
 /** What the list shows. It lives in the URL, so reload, back and sharing a link keep it. */
 export interface SearchFilters {
   q: string;
+  domain: string | null;
+  sourceId: string | null;
+  /** Folder names from the root down, one `folder=` each. */
+  folder: string[] | null;
+  status: 'active' | 'trashed';
 }
+
+/** Everything but the text, which the search box sets. */
+export type FilterChange = Partial<Omit<SearchFilters, 'q'>>;
 
 const FROM_SEARCH_BOX = { isFromSearchBox: true };
 
@@ -29,11 +37,7 @@ export function useSearchFilters() {
     (searchText: string) => {
       changeUrlParams(
         (urlParams) => {
-          if (searchText.trim()) {
-            urlParams.set('q', searchText);
-          } else {
-            urlParams.delete('q');
-          }
+          setOrDelete(urlParams, 'q', searchText.trim() ? [searchText] : []);
         },
         { replace: true, state: FROM_SEARCH_BOX },
       );
@@ -41,9 +45,39 @@ export function useSearchFilters() {
     [changeUrlParams],
   );
 
-  return { searchFilters, locationKey, isFromSearchBox, setSearchText };
+  const changeFilters = useCallback(
+    (filterChange: FilterChange) => {
+      changeUrlParams((urlParams) => {
+        const newFilters = { ...readFilters(urlParams), ...filterChange };
+
+        setOrDelete(urlParams, 'domain', newFilters.domain === null ? [] : [newFilters.domain]);
+        setOrDelete(urlParams, 'sourceId', newFilters.sourceId === null ? [] : [newFilters.sourceId]);
+        setOrDelete(urlParams, 'folder', newFilters.folder ?? []);
+        setOrDelete(urlParams, 'status', newFilters.status === 'active' ? [] : [newFilters.status]);
+      });
+    },
+    [changeUrlParams],
+  );
+
+  return { searchFilters, locationKey, isFromSearchBox, setSearchText, changeFilters };
 }
 
 function readFilters(searchParams: URLSearchParams): SearchFilters {
-  return { q: searchParams.get('q') ?? '' };
+  const folder = searchParams.getAll('folder');
+
+  return {
+    q: searchParams.get('q') ?? '',
+    domain: searchParams.get('domain') || null,
+    sourceId: searchParams.get('sourceId')?.toLowerCase() || null,
+    folder: folder.length > 0 ? folder : null,
+    status: searchParams.get('status') === 'trashed' ? 'trashed' : 'active',
+  };
+}
+
+function setOrDelete(searchParams: URLSearchParams, paramName: string, paramValues: string[]) {
+  searchParams.delete(paramName);
+
+  for (const paramValue of paramValues) {
+    searchParams.append(paramName, paramValue);
+  }
 }

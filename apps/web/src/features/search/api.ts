@@ -4,8 +4,14 @@ import { apiFetch } from '../../api/client.ts';
 import { queryKeys } from '../../api/query-keys.ts';
 import type { SearchFilters } from './search-filters.ts';
 
-export function useBookmarks({ q }: SearchFilters) {
-  const listQuery = { q: q.trim() || undefined };
+export function useBookmarks({ q, domain, sourceId, folder, status }: SearchFilters) {
+  const listQuery = {
+    q: q.trim() || undefined,
+    domain: domain ?? undefined,
+    sourceId: sourceId ?? undefined,
+    folder: folder ?? undefined,
+    status: status === 'active' ? undefined : status,
+  };
 
   return useInfiniteQuery({
     queryKey: queryKeys.bookmarkList(listQuery),

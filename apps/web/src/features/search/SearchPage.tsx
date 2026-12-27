@@ -1,19 +1,22 @@
 import '../../styles/search.css';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { useWideScreen } from '../../lib/use-wide-screen.ts';
 import { useBookmarks, useFolderTrees } from './api.ts';
 import { BookmarkList } from './BookmarkList.tsx';
+import { Filters } from './Filters.tsx';
+import { FolderTree } from './FolderTree.tsx';
 import { LoadMoreButton } from './LoadMoreButton.tsx';
 import { SearchBox } from './SearchBox.tsx';
-import { useSearchFilters } from './search-filters.ts';
+import { useSearchFilters, type FilterChange } from './search-filters.ts';
 
 /** The main screen: finding a bookmark fast. */
 export function SearchPage() {
-  const { searchFilters, locationKey, isFromSearchBox, setSearchText } = useSearchFilters();
+  const { searchFilters, locationKey, isFromSearchBox, setSearchText, changeFilters } = useSearchFilters();
 
   const bookmarksQuery = useBookmarks(searchFilters);
 
-  const { data: folderTrees } = useFolderTrees();
+  const { data: folderTrees, error: foldersError, isPending: areFoldersPending, refetch: refetchFolders } = useFolderTrees();
 
   const { data, error, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage, refetch } = bookmarksQuery;
 
@@ -23,6 +26,13 @@ export function SearchPage() {
     () => folderTrees && new Map(folderTrees.sources.map(({ sourceId, name }) => [sourceId, name])),
     [folderTrees],
   );
+
+  const isWideScreen = useWideScreen();
+
+  /** On a narrow screen, where they're above the list instead of beside it. */
+  const [areFoldersOpen, setAreFoldersOpen] = useState(false);
+
+  const foldersSummaryRef = useRef<HTMLElement>(null);
 
   const pageRef = useRef<HTMLElement>(null);
 
@@ -61,7 +71,33 @@ export function SearchPage() {
     [setSearchText],
   );
 
+  const filter = useCallback(
+    (filterChange: FilterChange) => {
+      changeFilters(filterChange);
+
+      scrollToTop();
+    },
+    [changeFilters],
+  );
+
+  const filterByFolder = (filterChange: FilterChange) => {
+    filter(filterChange);
+
+    // Makes way for the list. The chosen folder's button goes, and the focus with it.
+    if (!isWideScreen) {
+      setAreFoldersOpen(false);
+
+      foldersSummaryRef.current?.focus();
+    }
+  };
+
   const searchText = searchFilters.q.trim();
+
+  const hasFilters =
+    searchFilters.domain !== null ||
+    searchFilters.sourceId !== null ||
+    searchFilters.folder !== null ||
+    searchFilters.status === 'trashed';
 
   // An empty list from the previous search says nothing about this one.
   const isLoading = error === null && (!bookmarks || (isPlaceholderData && bookmarks.length === 0));
@@ -69,6 +105,39 @@ export function SearchPage() {
   return (
     <section ref={pageRef} className="search-page">
       <h1 className="visually-hidden">Search</h1>
+      {folderTrees && folderTrees.sources.length > 0 && (
+        <details
+          className="search-sidebar"
+          open={isWideScreen || areFoldersOpen}
+          onToggle={(toggleEvent) => {
+            if (!isWideScreen) {
+              setAreFoldersOpen(toggleEvent.currentTarget.open);
+            }
+          }}
+        >
+          <summary ref={foldersSummaryRef}>Folders</summary>
+          <nav aria-label="Folders">
+            {folderTrees.sources.map((browserTree) => (
+              <FolderTree
+                key={browserTree.sourceId}
+                browserTree={browserTree}
+                searchFilters={searchFilters}
+                onChange={filterByFolder}
+              />
+            ))}
+          </nav>
+        </details>
+      )}
+      {/* Keeps the place on a wide screen, so that the list doesn't jump. */}
+      {areFoldersPending && <div className="search-sidebar" />}
+      {foldersError && !folderTrees && (
+        <div role="alert" className="search-sidebar search-problem">
+          <p className="field-error">Couldn’t load the folders. {foldersError.message}</p>
+          <button type="button" className="button button-quiet" onClick={() => void refetchFolders()}>
+            Load folders again
+          </button>
+        </div>
+      )}
       <div className="search-main">
         <SearchBox
           searchText={searchFilters.q}
@@ -85,6 +154,7 @@ export function SearchPage() {
             focusAwaitedResults();
           }}
         />
+        <Filters searchFilters={searchFilters} sourceNames={sourceNames} onChange={filter} />
         <p role="status" className={isLoading ? 'appears-late' : 'visually-hidden'}>
           {isLoading
             ? 'Loading your bookmarks…'
@@ -99,7 +169,7 @@ export function SearchPage() {
             </button>
           </div>
         )}
-        {bookmarks?.length === 0 && !isPlaceholderData && <EmptyList searchText={searchText} />}
+        {bookmarks?.length === 0 && !isPlaceholderData && <EmptyList searchText={searchText} hasFilters={hasFilters} />}
         {bookmarks && bookmarks.length > 0 && (
           <div className={isPlaceholderData ? 'is-outdated' : undefined}>
             <BookmarkList
@@ -107,6 +177,9 @@ export function SearchPage() {
               bookmarks={bookmarks}
               sourceNames={sourceNames}
               onLeaveTop={() => findSearchInput()?.focus()}
+              onSelectDomain={(domain) => {
+                filter({ domain });
+              }}
             />
             {hasNextPage && (
               <LoadMoreButton
@@ -134,7 +207,15 @@ function describeCount(bookmarkCount: number, hasMore: boolean): string {
   return `${bookmarkCount}${hasMore ? ' or more' : ''} ${bookmarkCount === 1 ? 'bookmark' : 'bookmarks'}`;
 }
 
-function EmptyList({ searchText }: { searchText: string }) {
+function EmptyList({ searchText, hasFilters }: { searchText: string; hasFilters: boolean }) {
+  if (hasFilters) {
+    return (
+      <p className="search-empty">
+        {searchText ? `Nothing matches “${searchText}” with these filters.` : 'Nothing here with these filters.'}
+      </p>
+    );
+  }
+
   if (searchText) {
     return (
       <p className="search-empty">

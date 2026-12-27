@@ -8,6 +8,7 @@ interface BookmarkListProps {
   sourceNames: Map<string, string> | undefined;
   /** The up arrow on the first row goes back to the search box. */
   onLeaveTop: () => void;
+  onSelectDomain: (domain: string) => void;
 }
 
 /** The rows. The arrow keys move between them and Enter opens the page, as on any link. */
@@ -16,6 +17,7 @@ export function BookmarkList({
   bookmarks,
   sourceNames,
   onLeaveTop,
+  onSelectDomain,
 }: BookmarkListProps) {
   const moveOnArrow = (keyEvent: KeyboardEvent<HTMLUListElement>) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[keyEvent.key];
@@ -50,6 +52,7 @@ export function BookmarkList({
           key={bookmark.id}
           bookmark={bookmark}
           sourceNames={sourceNames}
+          onSelectDomain={onSelectDomain}
         />
       ))}
     </ul>
@@ -59,9 +62,10 @@ export function BookmarkList({
 interface BookmarkRowProps {
   bookmark: BookmarkSummary;
   sourceNames: Map<string, string> | undefined;
+  onSelectDomain: (domain: string) => void;
 }
 
-function BookmarkRow({ bookmark, sourceNames }: BookmarkRowProps) {
+function BookmarkRow({ bookmark, sourceNames, onSelectDomain }: BookmarkRowProps) {
   const { url, title, domain, sourceIds } = bookmark;
 
   const browserNames = sourceIds.flatMap((sourceId) => sourceNames?.get(sourceId) ?? []);
@@ -76,7 +80,16 @@ function BookmarkRow({ bookmark, sourceNames }: BookmarkRowProps) {
           {title.trim() || url}
         </a>
         <p className="bookmark-detail">
-          <span className="bookmark-domain">{domain}</span>
+          <button
+            type="button"
+            className="bookmark-domain"
+            title={`Only show ${domain}`}
+            onClick={() => {
+              onSelectDomain(domain);
+            }}
+          >
+            {domain}
+          </button>
           {browserNames.length > 0 && <span className="bookmark-sources">{browserNames.join(', ')}</span>}
         </p>
       </div>
