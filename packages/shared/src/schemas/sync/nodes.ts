@@ -1,7 +1,7 @@
 import { Type, type Static } from 'typebox';
 
-/** A Chrome bookmark node id: a short string, unique within one browser profile. */
-export const NodeId = Type.String({ minLength: 1, maxLength: 64 });
+/** A Chrome bookmark node id: a short string, unique within one browser profile. Visible ASCII only. */
+export const NodeId = Type.String({ minLength: 1, maxLength: 64, pattern: '^[!-~]+$' });
 export type NodeId = Static<typeof NodeId>;
 
 /*

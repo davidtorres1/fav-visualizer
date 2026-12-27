@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 import type { ErrorEnvelope, Op } from '@fav/shared';
 import { buildTestApp } from '../../../test/helpers/app.ts';
+import { respondAfterLockWait } from '../../../test/helpers/locked-writes.ts';
 import { createBookmark, createDevice, createPlacement, createSession } from '../../../test/helpers/seed.ts';
 import { createSimDevice } from '../../../test/helpers/sim-device.ts';
 import { SESSION_COOKIE } from '../../plugins/auth.ts';
@@ -162,7 +163,84 @@ describe('pulling', () => {
   });
 });
 
+test('a page that is exactly full says that there are no more', async () => {
+  const work = await pairSimDevice();
+
+  await queueRemoves(work.sourceId, 2);
+
+  const { ops, hasMore } = await work.pullOps({ limit: 2 });
+
+  assert.deepEqual([ops.length, hasMore], [2, false]);
+});
+
 describe('acking', () => {
+  test('takes the largest request the schema allows, and node ids of plain characters only', async () => {
+    const work = await pairSimDevice();
+
+    await work.ackOps(
+      ...Array.from({ length: 200 }, (_unused, index) => ({
+        opId: index + 1_000_000,
+        status: 'failed' as const,
+        error: '\u0001'.repeat(1_000),
+      })),
+    );
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/sync/ops/ack',
+      headers: { authorization: `Bearer ${work.deviceToken}` },
+      payload: { results: [{ opId: 1, status: 'applied', nodeId: '\u0000' }] },
+    });
+
+    assert.equal(response.statusCode, 400);
+  });
+
+  test('a skipped create or update changes nothing', async () => {
+    const work = await pairSimDevice();
+
+    const bookmarkId = await createBookmark(db, { title: 'New' });
+
+    await createPlacement(db, { bookmarkId, sourceId: work.sourceId, externalId: '10', title: 'Old' });
+
+    await opsService.enqueueUpdateOps(db, bookmarkId, 'New');
+    await opsService.enqueueCreateOps(db, { id: await createBookmark(db), url: 'https://a.example/', title: 'A' });
+
+    const [updateOp, createOp] = (await work.pullOps()).ops;
+
+    await work.ackOps(
+      { opId: updateOp!.id, status: 'skipped' },
+      { opId: createOp!.id, status: 'skipped', nodeId: '200' },
+    );
+
+    const titles = await db`select external_id, title from placements`;
+
+    assert.deepEqual({ ...titles[0] }, { externalId: '10', title: 'Old' });
+    assert.equal(titles.length, 1);
+  });
+
+  test('waits for other writes, and refuses a browser disconnected meanwhile', async () => {
+    const work = await pairSimDevice();
+
+    await queueRemoves(work.sourceId, 1);
+
+    const [removeOp] = (await work.pullOps()).ops;
+
+    const response = await respondAfterLockWait(
+      db,
+      () =>
+        app.inject({
+          method: 'POST',
+          url: '/v1/sync/ops/ack',
+          headers: { authorization: `Bearer ${work.deviceToken}` },
+          payload: { results: [{ opId: removeOp!.id, status: 'applied' }] },
+        }),
+      () => db`update devices set revoked_at = now() where id = ${work.deviceId}`,
+    );
+
+    assert.equal(response.json<ErrorEnvelope>().error.code, 'DEVICE_REVOKED');
+    assert.deepEqual(await readOpStatuses(), ['pending']);
+  });
+
   test('stores the result once: a repeated ack changes nothing', async () => {
     const work = await pairSimDevice();
 
@@ -302,7 +380,7 @@ describe('acking', () => {
   test('an applied update and remove bring the placement up to date', async () => {
     const work = await pairSimDevice();
 
-    const bookmarkId = await createBookmark(db);
+    const bookmarkId = await createBookmark(db, { title: 'New' });
 
     await createPlacement(db, { bookmarkId, sourceId: work.sourceId, externalId: '10', title: 'Old' });
 

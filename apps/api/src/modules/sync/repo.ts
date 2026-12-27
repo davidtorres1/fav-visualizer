@@ -17,6 +17,7 @@ export interface PlacementRow extends BrowserCopy {
   bookmarkId: string;
   normalizedUrl: string;
   bookmarkStatus: BookmarkStateRow['status'];
+  bookmarkTitle: string;
   titleUpdatedAt: Date | null;
 }
 
@@ -35,7 +36,8 @@ const ROWS_PER_INSERT = 2_000;
 export function syncRepo(db: Db) {
   const selectPlacements = db`
     select p.id, p.bookmark_id, p.external_id as node_id, p.parent_external_id as parent_node_id, p.url, p.title,
-           p.folder_path, p.date_added, b.normalized_url, b.status as bookmark_status, b.title_updated_at
+           p.folder_path, p.date_added, b.normalized_url, b.status as bookmark_status,
+           b.title as bookmark_title, b.title_updated_at
     from placements p
     join bookmarks b on b.id = p.bookmark_id`;
 

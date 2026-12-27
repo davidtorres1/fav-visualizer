@@ -1,4 +1,5 @@
 import type { OpResult, SourceKind } from '@fav/shared';
+import type { PendingQuery, Row } from 'postgres';
 import type { Db } from '../../db/client.ts';
 
 export interface OpRow {
@@ -17,6 +18,12 @@ export interface OpPayload {
   parentNodeId?: string;
 }
 
+export interface RemoveOpRow {
+  id: number;
+  nodeId: string;
+  isWaiting: boolean;
+}
+
 /** A browser the app can write to. */
 export interface TargetDevice {
   deviceId: string;
@@ -24,25 +31,79 @@ export interface TargetDevice {
 }
 
 export function opsRepo(db: Db) {
+  /** One `remove` per matching placement `p`, unless it's waiting already. */
+  async function insertRemoveOpsWhere(placementCondition: PendingQuery<Row[]>, sourceKinds: SourceKind[]) {
+    await db`
+      insert into sync_ops (device_id, type, bookmark_id, payload)
+      select d.id, 'remove', p.bookmark_id,
+             jsonb_strip_nulls(jsonb_build_object('nodeId', p.external_id, 'parentNodeId', p.parent_external_id))
+      from placements p
+      join sources s on s.id = p.source_id
+      join devices d on d.id = s.device_id
+      where ${placementCondition}
+        and s.kind = any(${sourceKinds}::text[])
+        and d.revoked_at is null
+        and not exists (
+          select 1 from sync_ops waiting
+          where waiting.device_id = d.id and waiting.type = 'remove' and waiting.status = 'pending'
+            and waiting.payload ->> 'nodeId' = p.external_id
+        )
+      order by p.bookmark_id, p.id`;
+  }
+
   return {
-    /** One `remove` per placement in a source of these kinds, unless it's waiting already. */
+    /** Removes every copy of the bookmarks. */
     async insertRemoveOps(bookmarkIds: string[], sourceKinds: SourceKind[]) {
-      await db`
-        insert into sync_ops (device_id, type, bookmark_id, payload)
-        select d.id, 'remove', p.bookmark_id,
-               jsonb_strip_nulls(jsonb_build_object('nodeId', p.external_id, 'parentNodeId', p.parent_external_id))
-        from placements p
-        join sources s on s.id = p.source_id
-        join devices d on d.id = s.device_id
-        where p.bookmark_id = any(${bookmarkIds}::uuid[])
-          and s.kind = any(${sourceKinds}::text[])
-          and d.revoked_at is null
-          and not exists (
-            select 1 from sync_ops waiting
-            where waiting.device_id = d.id and waiting.type = 'remove' and waiting.status = 'pending'
-              and waiting.payload ->> 'nodeId' = p.external_id
-          )
-        order by p.bookmark_id, p.id`;
+      await insertRemoveOpsWhere(db`p.bookmark_id = any(${bookmarkIds}::uuid[])`, sourceKinds);
+    },
+
+    /** Removes these copies in one source. */
+    async insertRemoveOpsForNodes(sourceId: string, nodeIds: string[], sourceKinds: SourceKind[]) {
+      await insertRemoveOpsWhere(
+        db`p.source_id = ${sourceId} and p.external_id = any(${nodeIds}::text[])`,
+        sourceKinds,
+      );
+    },
+
+    /**
+     * Which of the nodes the app removed or is about to remove. Not those whose
+     * removal failed: they're still there.
+     */
+    async findRemoveOps(deviceId: string, nodeIds: string[]): Promise<RemoveOpRow[]> {
+      return db<RemoveOpRow[]>`
+        select id, payload ->> 'nodeId' as node_id, status = 'pending' as is_waiting
+        from sync_ops
+        where device_id = ${deviceId} and type = 'remove' and status <> 'failed'
+          and payload ->> 'nodeId' = any(${nodeIds}::text[])`;
+    },
+
+    async findCreateOp(deviceId: string, opId: number): Promise<OpRow | null> {
+      const [createOp] = await db<OpRow[]>`
+        select id, type, bookmark_id, payload from sync_ops
+        where id = ${opId} and device_id = ${deviceId} and type = 'create'`;
+
+      return createOp ?? null;
+    },
+
+    /** The titles that waiting `update` ops will give a node, in order. */
+    async listWaitingTitles(deviceId: string, nodeId: string): Promise<string[]> {
+      const waitingOps = await db<{ title: string }[]>`
+        select payload ->> 'title' as title from sync_ops
+        where device_id = ${deviceId} and type = 'update' and status = 'pending' and payload ->> 'nodeId' = ${nodeId}
+        order by id`;
+
+      return waitingOps.map((waitingOp) => waitingOp.title);
+    },
+
+    /** Whether the app itself gave the node this title at some point. */
+    async hasUpdateOp(deviceId: string, nodeId: string, title: string): Promise<boolean> {
+      const matchingOps = await db`
+        select 1 from sync_ops
+        where device_id = ${deviceId} and type = 'update' and status <> 'failed'
+          and payload ->> 'nodeId' = ${nodeId} and payload ->> 'title' = ${title}
+        limit 1`;
+
+      return matchingOps.length > 0;
     },
 
     /** For one node, unless it already has one. */
@@ -70,8 +131,17 @@ export function opsRepo(db: Db) {
         values (${deviceId}, 'create', ${bookmarkId}, ${db.json({ ...payload })})`;
     },
 
-    /** One `update` per placement in a source of these kinds. */
-    async insertUpdateOps(bookmarkId: string, title: string, sourceKinds: SourceKind[]) {
+    /**
+     * One `update` per placement in a source of these kinds, or only for the node
+     * of `onlyPlacementId`. Not for those that have the title, or will once the
+     * browser did what is waiting.
+     */
+    async insertUpdateOps(
+      bookmarkId: string,
+      title: string,
+      sourceKinds: SourceKind[],
+      onlyPlacementId: string | null = null,
+    ) {
       await db`
         insert into sync_ops (device_id, type, bookmark_id, payload)
         select d.id, 'update', p.bookmark_id, jsonb_build_object('nodeId', p.external_id, 'title', ${title}::text)
@@ -79,8 +149,23 @@ export function opsRepo(db: Db) {
         join sources s on s.id = p.source_id
         join devices d on d.id = s.device_id
         where p.bookmark_id = ${bookmarkId}
+          and (${onlyPlacementId}::uuid is null or p.id = ${onlyPlacementId})
           and s.kind = any(${sourceKinds}::text[])
           and d.revoked_at is null
+          and ${title} is distinct from coalesce(
+            (select waiting.payload ->> 'title' from sync_ops waiting
+             where waiting.device_id = d.id and waiting.type = 'update' and waiting.status = 'pending'
+               and waiting.payload ->> 'nodeId' = p.external_id
+             order by waiting.id desc
+             limit 1),
+            p.title
+          )
+          -- Those are going, so a new title would come too late.
+          and not exists (
+            select 1 from sync_ops removal
+            where removal.device_id = d.id and removal.type = 'remove' and removal.status = 'pending'
+              and removal.payload ->> 'nodeId' = p.external_id
+          )
         order by p.id`;
     },
 
@@ -150,6 +235,14 @@ export function opsRepo(db: Db) {
       return ackedOp ?? null;
     },
 
+    /** For bookmarks the browser turns out to have: adding them would make a second copy. */
+    async skipCreateOps(deviceId: string, bookmarkIds: string[], currentTime: Date) {
+      await db`
+        update sync_ops set status = 'skipped', acked_at = ${currentTime}
+        where device_id = ${deviceId} and type = 'create' and status = 'pending'
+          and bookmark_id = any(${bookmarkIds}::uuid[])`;
+    },
+
     /** The ones among `opIds` that belong to the device. */
     async listOwnOpIds(deviceId: string, opIds: number[]): Promise<number[]> {
       const ownOps = await db<{ id: number }[]>`
@@ -202,8 +295,13 @@ export function opsRepo(db: Db) {
         on conflict on constraint placements_source_external_uq do nothing`;
     },
 
-    async deletePlacement(sourceId: string, nodeId: string) {
-      await db`delete from placements where source_id = ${sourceId} and external_id = ${nodeId}`;
+    /** Returns the bookmark it was a copy of. */
+    async deletePlacement(sourceId: string, nodeId: string): Promise<string | null> {
+      const [deletedPlacement] = await db<{ bookmarkId: string }[]>`
+        delete from placements where source_id = ${sourceId} and external_id = ${nodeId}
+        returning bookmark_id`;
+
+      return deletedPlacement?.bookmarkId ?? null;
     },
 
     async setPlacementTitle(sourceId: string, nodeId: string, title: string, currentTime: Date) {

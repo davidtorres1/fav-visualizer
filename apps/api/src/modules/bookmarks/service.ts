@@ -258,6 +258,11 @@ export function createBookmarksService({ db, clock, opsService }: BookmarksServi
       return readFolderTrees(db);
     },
 
+    /** False once it was deleted for good. */
+    async exists(transaction: Db, bookmarkId: string): Promise<boolean> {
+      return (await bookmarksRepo(transaction).findDetail(bookmarkId)) !== null;
+    },
+
     /** The bookmarks that exist for these URLs, by normalized URL. */
     async findStatesByUrl(transaction: Db, normalizedUrls: string[]): Promise<Map<string, BookmarkStateRow>> {
       const bookmarkStates = await bookmarksRepo(transaction).findStatesByUrl(normalizedUrls);

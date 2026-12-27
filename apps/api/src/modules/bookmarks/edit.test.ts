@@ -75,6 +75,21 @@ describe('creating', () => {
     assert.equal(response.json<BookmarkDetail>().title, 'https://a.example/x');
   });
 
+  test('with a title cut inside an emoji or a URL longer than a title may be, still makes a valid op', async () => {
+    const work = await pairSimDevice();
+
+    const longUrl = `https://a.example/${'x'.repeat(2_000)}`;
+
+    await callAsWeb('POST', '/v1/bookmarks', { url: longUrl });
+    await callAsWeb('POST', '/v1/bookmarks', { url: 'https://b.example/', title: 'a\u0000b\ud83d' });
+
+    // Pulling checks each op against its schema.
+    assert.deepEqual(
+      (await work.pullOps()).ops.map((op) => op.type === 'create' && op.title),
+      [longUrl.slice(0, 1_000), 'ab\ufffd'],
+    );
+  });
+
   test('refuses a URL there is already, also in the trash, and adds nothing', async () => {
     await pairSimDevice();
 
@@ -154,6 +169,38 @@ describe('editing the title', () => {
     assert.deepEqual(withoutIds((await work.pullOps()).ops), [
       { id: undefined, type: 'update', bookmarkId, nodeId: '900', title: 'New' },
     ]);
+  });
+
+  test('in the trash, reaches a browser that could not remove its copy, once restored', async () => {
+    const work = await pairSimDevice();
+
+    const bookmarkId = await createBookmark(db);
+
+    await createPlacement(db, { bookmarkId, sourceId: work.sourceId, externalId: '10' });
+
+    await callAsWeb('DELETE', `/v1/bookmarks/${bookmarkId}`);
+
+    const [removeOp] = (await work.pullOps()).ops;
+
+    await work.ackOps({ opId: removeOp!.id, status: 'failed' });
+
+    await callAsWeb('PATCH', `/v1/bookmarks/${bookmarkId}`, { title: 'New' });
+    await callAsWeb('POST', `/v1/bookmarks/${bookmarkId}/restore`);
+
+    assert.deepEqual(withoutIds((await work.pullOps()).ops), [
+      { id: undefined, type: 'update', bookmarkId, nodeId: '10', title: 'New' },
+    ]);
+  });
+
+  test('needs a session, and so does adding', async () => {
+    for (const [method, url] of [
+      ['POST', '/v1/bookmarks'],
+      ['PATCH', `/v1/bookmarks/${newId()}`],
+    ] as const) {
+      const response = await app.inject({ method, url, payload: { url: 'https://a.example/', title: 'A' } });
+
+      assert.equal(response.json<ErrorEnvelope>().error.code, 'UNAUTHENTICATED');
+    }
   });
 
   test('leaves the browsers alone for a bookmark in the trash', async () => {

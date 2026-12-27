@@ -6,9 +6,11 @@ import { AppError } from '../../lib/app-error.ts';
 import { cleanText } from '../../lib/clean-text.ts';
 import type { Clock } from '../../lib/clock.ts';
 import { newId } from '../../lib/ids.ts';
+import { bookmarksRepo } from '../bookmarks/repo.ts';
 import { canWrite, sourceDefinitions } from '../sources/registry.ts';
 import type { SourceWriteAction } from '../sources/source-definition.ts';
-import { opsRepo, type OpRow } from './ops-repo.ts';
+import { decideAfterRemoval } from './conflicts.ts';
+import { opsRepo, type OpRow, type RemoveOpRow } from './ops-repo.ts';
 import { syncRepo } from './repo.ts';
 
 export interface OpsServiceDeps {
@@ -49,6 +51,11 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
     }
   }
 
+  /** Gives every copy of the bookmark the new title, or only the copy of one placement. */
+  async function enqueueUpdateOps(transaction: Db, bookmarkId: string, title: string, onlyPlacementId?: string) {
+    await opsRepo(transaction).insertUpdateOps(bookmarkId, title, writableKinds('updateTitle'), onlyPlacementId);
+  }
+
   return {
     enqueueCreateOps,
 
@@ -57,6 +64,9 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
       await enqueueCreateOps(transaction, bookmark, {
         parentNodeIdByDevice: await opsRepo(transaction).findRemovedFolders(bookmark.id),
       });
+
+      // A copy that a browser couldn't remove missed what changed in the trash.
+      await enqueueUpdateOps(transaction, bookmark.id, bookmark.title);
     },
 
     /** Removes every copy of the bookmarks. */
@@ -64,9 +74,60 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
       await opsRepo(transaction).insertRemoveOps(bookmarkIds, writableKinds('remove'));
     },
 
-    /** Gives every copy of the bookmark the new title. */
-    async enqueueUpdateOps(transaction: Db, bookmarkId: string, title: string) {
-      await opsRepo(transaction).insertUpdateOps(bookmarkId, title, writableKinds('updateTitle'));
+    /** Removes these copies in one source, and leaves the bookmark's other copies alone. */
+    async enqueueRemoveOpsForNodes(transaction: Db, sourceId: string, nodeIds: string[]) {
+      await opsRepo(transaction).insertRemoveOpsForNodes(sourceId, nodeIds, writableKinds('remove'));
+    },
+
+    enqueueUpdateOps,
+
+    /** Drops the waiting `create` ops for bookmarks this browser has by now. */
+    async skipCreateOps(transaction: Db, deviceId: string, bookmarkIds: string[]) {
+      await opsRepo(transaction).skipCreateOps(deviceId, bookmarkIds, clock.now());
+    },
+
+    /** Which of the nodes the app removed or is about to remove. */
+    async findRemoveOps(transaction: Db, deviceId: string, nodeIds: string[]): Promise<RemoveOpRow[]> {
+      return opsRepo(transaction).findRemoveOps(deviceId, nodeIds);
+    },
+
+    async findCreateOp(transaction: Db, deviceId: string, opId: number): Promise<OpRow | null> {
+      return opsRepo(transaction).findCreateOp(deviceId, opId);
+    },
+
+    /**
+     * Whether a node got its title from the app, which has a newer one on its way.
+     * Another browser that shares its bookmarks (Chrome Sync) reports that as an edit.
+     */
+    async isOutdatedAppTitle(transaction: Db, deviceId: string, nodeId: string, title: string): Promise<boolean> {
+      const repo = opsRepo(transaction);
+
+      const waitingTitles = await repo.listWaitingTitles(deviceId, nodeId);
+
+      return waitingTitles.length > 0 && (await repo.hasUpdateOp(deviceId, nodeId, title));
+    },
+
+    /**
+     * For a `create` op whose node exists, as its event or its ack says. Whichever
+     * is first counts: the op is then done, and won't be sent again.
+     */
+    async settleCreateOp(transaction: Db, deviceId: string, opId: number, nodeId: string) {
+      const settledOp = await opsRepo(transaction).ackOp(deviceId, { opId, status: 'applied' }, clock.now());
+
+      if (settledOp) {
+        await correctCreatedNode(transaction, deviceId, settledOp, nodeId);
+
+        return;
+      }
+
+      // Skipped by the server while the browser was doing it, for a bookmark that's gone since.
+      const createOp = (await opsRepo(transaction).findCreateOp(deviceId, opId))!;
+
+      const bookmark = await opsRepo(transaction).findBookmark(createOp.bookmarkId);
+
+      if (bookmark?.status !== 'active') {
+        await opsRepo(transaction).insertRemoveOp(deviceId, createOp.bookmarkId, nodeId);
+      }
     },
 
     async listPending(deviceId: string, { after, limit }: { after: number; limit: number }): Promise<OpsResponse> {
@@ -116,14 +177,25 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
   async function applyAckedOp(
     transaction: Db,
     { deviceId, sourceId }: { deviceId: string; sourceId: string },
-    { type, bookmarkId, payload }: OpRow,
+    ackedOp: OpRow,
     { status, nodeId }: OpResult,
   ) {
+    const { type, bookmarkId, payload } = ackedOp;
+
     const repo = opsRepo(transaction);
 
     if (type === 'remove') {
       // Also when skipped: then the node was gone already.
-      await repo.deletePlacement(sourceId, payload.nodeId!);
+      const losingBookmarkId = await repo.deletePlacement(sourceId, payload.nodeId!);
+
+      // The user gave the node another URL meanwhile. Rule 3, for the bookmark of that one.
+      if (losingBookmarkId !== null && losingBookmarkId !== bookmarkId) {
+        const placementCounts = await syncRepo(transaction).countPlacements([losingBookmarkId]);
+
+        if (decideAfterRemoval(placementCounts.get(losingBookmarkId) ?? 0) === 'trash') {
+          await bookmarksRepo(transaction).trash([losingBookmarkId], 'source_removed', clock.now());
+        }
+      }
 
       return;
     }
@@ -133,7 +205,12 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
     }
 
     if (type === 'update') {
-      await repo.setPlacementTitle(sourceId, payload.nodeId!, payload.title!, clock.now());
+      const updatedBookmark = await repo.findBookmark(bookmarkId);
+
+      // If the title changed again, the placement has a newer one or gets it soon.
+      if (updatedBookmark?.title === payload.title) {
+        await repo.setPlacementTitle(sourceId, payload.nodeId!, payload.title!, clock.now());
+      }
 
       return;
     }
@@ -144,9 +221,7 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
 
     const createdNodeId = cleanText(nodeId);
 
-    const bookmark = await repo.findBookmark(bookmarkId);
-
-    if (bookmark) {
+    if (await repo.findBookmark(bookmarkId)) {
       await repo.insertCreatedPlacement({
         id: newId(),
         sourceId,
@@ -159,14 +234,26 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
       });
     }
 
-    // Deleted in the app while the op was on its way.
+    await correctCreatedNode(transaction, deviceId, ackedOp, createdNodeId);
+  }
+
+  /** For what changed in the app while a `create` was on its way: there was no node yet to change. */
+  async function correctCreatedNode(
+    transaction: Db,
+    deviceId: string,
+    { bookmarkId, payload }: OpRow,
+    createdNodeId: string,
+  ) {
+    const repo = opsRepo(transaction);
+
+    const bookmark = await repo.findBookmark(bookmarkId);
+
     if (bookmark?.status !== 'active') {
       await repo.insertRemoveOp(deviceId, bookmarkId, createdNodeId);
 
       return;
     }
 
-    // Renamed meanwhile: there was no copy yet to rename.
     if (bookmark.title !== payload.title) {
       await repo.insertUpdateOp(deviceId, bookmarkId, createdNodeId, bookmark.title);
     }

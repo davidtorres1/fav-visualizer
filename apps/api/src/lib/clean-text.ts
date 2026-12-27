@@ -1,4 +1,4 @@
-/** Drops NUL characters, the one thing valid JSON can hold that PostgreSQL text can't. */
+/** Drops what valid JSON can hold but PostgreSQL can't: NUL characters, and halves of emoji. */
 export function cleanText(rawText: string): string {
-  return rawText.replaceAll('\u0000', '');
+  return rawText.replaceAll('\u0000', '').toWellFormed();
 }

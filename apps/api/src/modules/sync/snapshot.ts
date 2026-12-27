@@ -5,7 +5,7 @@ import { withTxRetry } from '../../db/errors.ts';
 import { lockBookmarkWrites } from '../../db/locks.ts';
 import { AppError } from '../../lib/app-error.ts';
 import { cleanText } from '../../lib/clean-text.ts';
-import { createCopyWriter, type CopyToPlace, type CopyWriterDeps } from './copy-writer.ts';
+import { createCopyWriter, type CopyOwner, type CopyToPlace, type CopyWriterDeps } from './copy-writer.ts';
 import { syncRepo, type BrowserCopy, type PlacementRow, type StagedCopy } from './repo.ts';
 
 export type SnapshotService = ReturnType<typeof createSnapshotService>;
@@ -16,7 +16,7 @@ type SnapshotPartResult =
 
 /** Takes in full snapshots, the safety net for changes that events missed (TD §3.1). */
 export function createSnapshotService({ db, ...copyWriterDeps }: CopyWriterDeps & { db: DbPool }) {
-  const { clock, bookmarksService } = copyWriterDeps;
+  const { clock, bookmarksService, opsService } = copyWriterDeps;
 
   return {
     /** Stores a part. The last one also makes the server's copies match the snapshot. */
@@ -66,7 +66,7 @@ export function createSnapshotService({ db, ...copyWriterDeps }: CopyWriterDeps 
             throw new AppError('SNAPSHOT_INCOMPLETE', 409, 'Some parts of this snapshot are missing. Start a new one.');
           }
 
-          const appliedCounts = await reconcile(transaction, sourceId, stagedCopies);
+          const appliedCounts = await reconcile(transaction, { deviceId, sourceId }, stagedCopies);
 
           await repo.deleteStagedCopies(deviceId, snapshotId);
 
@@ -101,15 +101,15 @@ export function createSnapshotService({ db, ...copyWriterDeps }: CopyWriterDeps 
 
   async function reconcile(
     transaction: Db,
-    sourceId: string,
+    copyOwner: CopyOwner,
     stagedCopies: BrowserCopy[],
   ): Promise<SnapshotDoneResponse> {
     const repo = syncRepo(transaction);
 
-    const copyWriter = createCopyWriter(transaction, sourceId, copyWriterDeps);
+    const copyWriter = createCopyWriter(transaction, copyOwner, copyWriterDeps);
 
     const unseenPlacements = new Map(
-      (await repo.findPlacements(sourceId)).map((placement) => [placement.nodeId, placement]),
+      (await repo.findPlacements(copyOwner.sourceId)).map((placement) => [placement.nodeId, placement]),
     );
 
     const newCopies: CopyToPlace[] = [];
@@ -119,6 +119,8 @@ export function createSnapshotService({ db, ...copyWriterDeps }: CopyWriterDeps 
     const bookmarkIdsLosingCopy = new Set<string>();
 
     const newTitles = new Map<string, string>();
+
+    const losingPlacements: PlacementRow[] = [];
 
     for (const browserCopy of stagedCopies) {
       const normalizedUrl = normalizeUrl(browserCopy.url);
@@ -149,29 +151,37 @@ export function createSnapshotService({ db, ...copyWriterDeps }: CopyWriterDeps 
 
       if (normalizedUrl.key !== knownPlacement.normalizedUrl) {
         bookmarkIdsLosingCopy.add(knownPlacement.bookmarkId);
-      } else if (browserCopy.title !== knownPlacement.title && knownPlacement.titleUpdatedAt === null) {
+      } else if (browserCopy.title !== knownPlacement.title) {
         // A snapshot can't tell when a title was edited, so any edit with a known date wins.
-        newTitles.set(knownPlacement.bookmarkId, browserCopy.title);
+        if (knownPlacement.titleUpdatedAt === null) {
+          newTitles.set(knownPlacement.bookmarkId, browserCopy.title);
+        } else {
+          losingPlacements.push(knownPlacement);
+        }
       }
     }
 
-    await copyWriter.placeCopies([...newCopies, ...changedCopies]);
+    const createdCount = await copyWriter.placeNewCopies(newCopies);
+
+    await copyWriter.placeCopies(changedCopies);
 
     for (const [bookmarkId, newTitle] of newTitles) {
       await bookmarksService.setUndatedTitleFromSource(transaction, bookmarkId, newTitle);
+
+      await opsService.enqueueUpdateOps(transaction, bookmarkId, newTitle);
+    }
+
+    for (const { id, bookmarkId, bookmarkTitle } of losingPlacements) {
+      await opsService.enqueueUpdateOps(transaction, bookmarkId, bookmarkTitle, id);
     }
 
     const removedPlacements = [...unseenPlacements.values()];
 
-    await repo.deletePlacements(removedPlacements.map((placement) => placement.id));
-
-    for (const removedPlacement of removedPlacements) {
-      bookmarkIdsLosingCopy.add(removedPlacement.bookmarkId);
-    }
+    await copyWriter.removeCopies(removedPlacements);
 
     await copyWriter.trashOrphans([...bookmarkIdsLosingCopy]);
 
-    return { created: newCopies.length, updated: changedCopies.length, removed: removedPlacements.length };
+    return { created: createdCount, updated: changedCopies.length, removed: removedPlacements.length };
   }
 }
 

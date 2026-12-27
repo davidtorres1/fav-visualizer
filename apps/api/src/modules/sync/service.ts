@@ -4,24 +4,24 @@ import { withTxRetry } from '../../db/errors.ts';
 import { lockBookmarkWrites } from '../../db/locks.ts';
 import { AppError } from '../../lib/app-error.ts';
 import { cleanText } from '../../lib/clean-text.ts';
-import type { Clock } from '../../lib/clock.ts';
-import type { BookmarksService } from '../bookmarks/service.ts';
+import { newId } from '../../lib/ids.ts';
 import { decideTitle } from './conflicts.ts';
-import { createCopyWriter } from './copy-writer.ts';
+import { createCopyWriter, type CopyOwner, type CopyWriterDeps } from './copy-writer.ts';
+import type { OpRow } from './ops-repo.ts';
 import { syncRepo, type BrowserCopy, type PlacementRow } from './repo.ts';
 
 type EventOfType<EventType extends SyncEvent['type']> = Extract<SyncEvent, { type: EventType }>;
 
-export interface SyncServiceDeps {
+export interface SyncServiceDeps extends CopyWriterDeps {
   db: DbPool;
-  clock: Clock;
-  bookmarksService: BookmarksService;
 }
 
 export type SyncService = ReturnType<typeof createSyncService>;
 
 /** Turns what browsers report into placements and merged bookmarks (TD §3.1). */
-export function createSyncService({ db, clock, bookmarksService }: SyncServiceDeps) {
+export function createSyncService({ db, ...copyWriterDeps }: SyncServiceDeps) {
+  const { clock, bookmarksService, opsService } = copyWriterDeps;
+
   return {
     /** Applies a batch in order, all or nothing. Events already processed are skipped. */
     async ingestEvents(deviceId: string, syncEvents: SyncEvent[]): Promise<EventsResponse> {
@@ -46,7 +46,7 @@ export function createSyncService({ db, clock, bookmarksService }: SyncServiceDe
 
           const acceptedCount = newEventIds.size;
 
-          const eventApplier = createEventApplier(transaction, sourceId);
+          const eventApplier = createEventApplier(transaction, { deviceId, sourceId });
 
           for (const syncEvent of syncEvents) {
             // Deleting it from the set also skips an id repeated within the batch.
@@ -64,10 +64,10 @@ export function createSyncService({ db, clock, bookmarksService }: SyncServiceDe
   };
 
   /** Applies events of one browser inside one transaction. */
-  function createEventApplier(transaction: Db, sourceId: string) {
+  function createEventApplier(transaction: Db, { deviceId, sourceId }: CopyOwner) {
     const repo = syncRepo(transaction);
 
-    const copyWriter = createCopyWriter(transaction, sourceId, { clock, bookmarksService });
+    const copyWriter = createCopyWriter(transaction, { deviceId, sourceId }, copyWriterDeps);
 
     return {
       async apply(syncEvent: SyncEvent) {
@@ -111,7 +111,7 @@ export function createSyncService({ db, clock, bookmarksService }: SyncServiceDe
 
             break;
           case 'removed':
-            await removePlacement(knownPlacement);
+            await copyWriter.removeCopies([knownPlacement]);
 
             break;
         }
@@ -128,7 +128,41 @@ export function createSyncService({ db, clock, bookmarksService }: SyncServiceDe
         dateAdded: new Date(createdEvent.dateAdded),
       };
 
+      const createOp =
+        createdEvent.originOpId === undefined
+          ? null
+          : await opsService.findCreateOp(transaction, deviceId, createdEvent.originOpId);
+
+      // Another URL means that the node isn't what the op asked for.
+      if (createOp && isSameBookmark(createOp.payload.url!, browserCopy.url)) {
+        await applyCreatedByOp(browserCopy, createOp);
+
+        return;
+      }
+
       await placeCopy(browserCopy, browserCopy.dateAdded, knownPlacement);
+    }
+
+    /** Echo guard: the app added this node, so it belongs to the op's bookmark, whatever happened to that. */
+    async function applyCreatedByOp(browserCopy: BrowserCopy, createOp: OpRow) {
+      const laterRemoveOps = (await opsService.findRemoveOps(transaction, deviceId, [browserCopy.nodeId])).filter(
+        (removeOp) => removeOp.id > createOp.id,
+      );
+
+      // The browser did the op's undoing too, before this event arrived.
+      if (laterRemoveOps.some((removeOp) => !removeOp.isWaiting)) {
+        return;
+      }
+
+      if (await bookmarksService.exists(transaction, createOp.bookmarkId)) {
+        await repo.upsertPlacements(
+          sourceId,
+          [{ ...browserCopy, id: newId(), bookmarkId: createOp.bookmarkId }],
+          clock.now(),
+        );
+      }
+
+      await opsService.settleCreateOp(transaction, deviceId, createOp.id, browserCopy.nodeId);
     }
 
     async function applyChanged(changedEvent: EventOfType<'changed'>, knownPlacement: PlacementRow) {
@@ -147,11 +181,24 @@ export function createSyncService({ db, clock, bookmarksService }: SyncServiceDe
 
       await repo.updatePlacementText(knownPlacement.id, newUrl, newTitle, clock.now());
 
-      const titleChanged = newTitle !== knownPlacement.title;
+      const { id: placementId, bookmarkId, bookmarkTitle, titleUpdatedAt } = knownPlacement;
 
-      if (titleChanged && decideTitle(occurredAt, knownPlacement.titleUpdatedAt) === 'event') {
-        await bookmarksService.setTitleFromSource(transaction, knownPlacement.bookmarkId, newTitle, occurredAt);
+      if (newTitle === knownPlacement.title || newTitle === bookmarkTitle) {
+        return;
       }
+
+      const isEcho = await opsService.isOutdatedAppTitle(transaction, deviceId, knownPlacement.nodeId, newTitle);
+
+      if (!isEcho && decideTitle(occurredAt, titleUpdatedAt) === 'event') {
+        await bookmarksService.setTitleFromSource(transaction, bookmarkId, newTitle, occurredAt);
+
+        await opsService.enqueueUpdateOps(transaction, bookmarkId, newTitle);
+
+        return;
+      }
+
+      // The browser has to take the newer title, unless that is on its way already.
+      await opsService.enqueueUpdateOps(transaction, bookmarkId, bookmarkTitle, placementId);
     }
 
     /** Records a browser's copy, or drops it when its URL isn't one this tool manages. */
@@ -161,23 +208,25 @@ export function createSyncService({ db, clock, bookmarksService }: SyncServiceDe
       // `javascript:`, `chrome:` and the like aren't bookmarks this tool manages.
       if (!normalizedUrl.ok) {
         if (knownPlacement) {
-          await removePlacement(knownPlacement);
+          await copyWriter.removeCopies([knownPlacement]);
         }
 
         return;
       }
 
-      await copyWriter.placeCopies([{ browserCopy, normalizedUrl: normalizedUrl.key, savedAt }]);
+      const copyToPlace = { browserCopy, normalizedUrl: normalizedUrl.key, savedAt };
 
-      if (knownPlacement && knownPlacement.normalizedUrl !== normalizedUrl.key) {
+      if (!knownPlacement) {
+        await copyWriter.placeNewCopies([copyToPlace]);
+
+        return;
+      }
+
+      await copyWriter.placeCopies([copyToPlace]);
+
+      if (knownPlacement.normalizedUrl !== normalizedUrl.key) {
         await copyWriter.trashOrphans([knownPlacement.bookmarkId]);
       }
-    }
-
-    async function removePlacement(knownPlacement: PlacementRow) {
-      await repo.deletePlacements([knownPlacement.id]);
-
-      await copyWriter.trashOrphans([knownPlacement.bookmarkId]);
     }
   }
 }

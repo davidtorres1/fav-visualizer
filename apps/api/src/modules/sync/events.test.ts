@@ -126,17 +126,17 @@ describe('created', () => {
     assert.deepEqual(await readBookmarks(), []);
   });
 
-  test('odd but real data is stored: NUL characters, the longest URL, a clock that runs ahead', async () => {
+  test('odd but real data is stored: NUL characters, half an emoji, the longest URL, a clock that runs ahead', async () => {
     const chrome = await pairSimDevice();
 
     const longUrl = `https://example.com/${randomBytes(3_000).toString('base64url')}`;
 
     await chrome.sendEvents(
       chrome.created({
-        nodeId: '1\u0000',
-        parentNodeId: '7\u0000',
+        nodeId: '1',
+        parentNodeId: '7',
         url: longUrl,
-        title: 'a\u0000b',
+        title: 'a\u0000b\ud83d',
         folderPath: ['c\u0000d'],
         dateAdded: '9999-12-31T23:59:59.999Z',
       }),
@@ -148,7 +148,7 @@ describe('created', () => {
 
     assert.deepEqual(
       { ...storedCopy },
-      { title: 'ab', createdAt: clock.now(), folderPath: ['cd'], externalId: '1', parentExternalId: '7' },
+      { title: 'ab\ufffd', createdAt: clock.now(), folderPath: ['cd'], externalId: '1', parentExternalId: '7' },
     );
   });
 

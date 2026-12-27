@@ -93,9 +93,9 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   const bookmarksService = createBookmarksService({ ...appDeps, opsService });
 
-  const syncService = createSyncService({ ...appDeps, bookmarksService });
+  const syncService = createSyncService({ ...appDeps, bookmarksService, opsService });
 
-  const snapshotService = createSnapshotService({ ...appDeps, bookmarksService });
+  const snapshotService = createSnapshotService({ ...appDeps, bookmarksService, opsService });
 
   await app.register(authPlugin, { authService, devicesService });
 

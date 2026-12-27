@@ -64,7 +64,11 @@ export const syncRoutes: FastifyPluginAsyncTypebox<SyncRoutesOptions> = async (
 
   app.post(
     '/v1/sync/ops/ack',
-    { config: { auth: 'device' }, schema: { body: AckRequest, response: { 204: Type.Null() } } },
+    {
+      config: { auth: 'device' },
+      bodyLimit: SYNC_BODY_LIMIT,
+      schema: { body: AckRequest, response: { 204: Type.Null() } },
+    },
     async (request, reply) => {
       const { foreignOpIds } = await opsService.ack(request.deviceId, request.body.results);
 

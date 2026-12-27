@@ -2,7 +2,7 @@ import { Type, type Static } from 'typebox';
 import { Uuid } from '../common.ts';
 
 /** Sent every 20 s: Chrome keeps an extension's worker alive while its socket is in use. */
-export const PingMessage = Type.Object({ type: Type.Literal('ping') });
+export const PingMessage = Type.Object({ type: Type.Literal('ping') }, { additionalProperties: false });
 export type PingMessage = Static<typeof PingMessage>;
 
 export const ClientMessage = Type.Union([PingMessage]);
