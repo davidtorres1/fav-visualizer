@@ -57,23 +57,23 @@ describe('decideAfterRemoval', () => {
 });
 
 describe('decideTitle', () => {
-  const appEditedAt = new Date('2026-12-20T10:00:00.000Z');
+  const titleUpdatedAt = new Date('2026-12-20T10:00:00.000Z');
 
   const titleCases: [
     description: string,
     eventOccurredAt: Date,
-    editedAt: Date | null,
-    expectedWinner: 'browser' | 'app',
+    lastEditedAt: Date | null,
+    expectedWinner: 'event' | 'current',
   ][] = [
-    ['the app never edited it', justBefore, null, 'browser'],
-    ['the browser edit is newer', justAfter, appEditedAt, 'browser'],
-    ['the app edit is newer', justBefore, appEditedAt, 'app'],
-    ['a tie', appEditedAt, appEditedAt, 'app'],
+    ['nobody edited it before', justBefore, null, 'event'],
+    ['the event is newer', justAfter, titleUpdatedAt, 'event'],
+    ['the event is older', justBefore, titleUpdatedAt, 'current'],
+    ['a tie', titleUpdatedAt, titleUpdatedAt, 'current'],
   ];
 
-  for (const [description, eventOccurredAt, editedAt, expectedWinner] of titleCases) {
+  for (const [description, eventOccurredAt, lastEditedAt, expectedWinner] of titleCases) {
     test(`${description} → ${expectedWinner}`, () => {
-      assert.equal(decideTitle(eventOccurredAt, editedAt), expectedWinner);
+      assert.equal(decideTitle(eventOccurredAt, lastEditedAt), expectedWinner);
     });
   }
 });

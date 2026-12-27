@@ -50,9 +50,10 @@ export function decideAfterRemoval(remainingPlacements: number): 'keep' | 'trash
 }
 
 /**
- * Rule 4: whose title wins, by the time of the change. `appEditedAt` is the
- * bookmark's `title_updated_at`: null when the app never edited the title.
+ * Rule 4: whether a browser's title edit wins, by the time of the change.
+ * `titleUpdatedAt` is the bookmark's last title edit, in the app or in any
+ * browser: null when nobody edited it yet.
  */
-export function decideTitle(eventOccurredAt: Date, appEditedAt: Date | null): 'browser' | 'app' {
-  return appEditedAt === null || eventOccurredAt > appEditedAt ? 'browser' : 'app';
+export function decideTitle(eventOccurredAt: Date, titleUpdatedAt: Date | null): 'event' | 'current' {
+  return titleUpdatedAt === null || eventOccurredAt > titleUpdatedAt ? 'event' : 'current';
 }

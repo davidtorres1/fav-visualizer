@@ -55,6 +55,9 @@ export function createDb(
       application_name: appName,
       statement_timeout: statementTimeoutMs,
       idle_in_transaction_session_timeout: 30_000,
+      // Prepared statements would otherwise keep a plan made when a table was
+      // still small, and scan it whole once the first syncs have filled it.
+      plan_cache_mode: 'force_custom_plan',
     },
   });
 }

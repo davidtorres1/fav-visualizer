@@ -16,7 +16,7 @@ const schemaCases: [schemaName: string, testedSchema: TSchema, validValues: unkn
     'DateTime',
     DateTime,
     ['2026-12-21T10:00:00Z', '2026-12-21T10:00:00.123+01:00'],
-    ['2026-12-21', 'yesterday', 1766311200000],
+    ['2026-12-21', 'yesterday', 1766311200000, '2016-12-31T23:59:60Z', '2026-12-21T10:00:00+01'],
   ],
   [
     'HttpUrl',

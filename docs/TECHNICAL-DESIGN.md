@@ -153,9 +153,9 @@ Browsers are the two-way source. Read-only sources like X use the simpler flow i
 - **Echo guard.** When the extension applies a `create` op, Chrome fires `onCreated`. The extension marks that event with `originOpId`, so the backend links the new node to the op's bookmark instead of treating it as a new bookmark.
 - **Conflict rules:**
   1. **A delete from the app wins.** Once a bookmark is trashed, `changed` / `moved` events for its placements are ignored. Its `remove` ops are still delivered.
-  2. **Re-adding a URL restores it.** A source adding a trashed bookmark's URL again takes it out of the trash: a browser `created` event with `dateAdded > trashed_at`, or a post that a read-only source didn't have before. A bookmark trashed by rule 3 (`source_removed`) comes back for any `created` event, whatever its `dateAdded`, since nobody deleted it in the app.
+  2. **Re-adding a URL restores it.** A source adding a trashed bookmark's URL again takes it out of the trash: a browser `created` event with `dateAdded > trashed_at`, or a post that a read-only source didn't have before. A bookmark trashed by rule 3 (`source_removed`) comes back for any `created` event, whatever its `dateAdded`, since nobody deleted it in the app. Changing a node's URL to a trashed bookmark's URL counts as adding it at `occurredAt`. When an older copy leaves the bookmark in the trash, its placement is still recorded and gets a `remove` op, so the delete reaches that browser too.
   3. **Deleting in a source** removes only that placement. If no placement is left in any source, the bookmark goes to the trash (`trash_reason = source_removed`), so it's still recoverable for 30 days.
-  4. **Other conflicts** (a title edited in both places) go to the newest change: the event's `occurredAt` vs. the bookmark's `title_updated_at`. A separate column is used because `updated_at` also changes on trash, low value and tagging, which must not win a title conflict.
+  4. **Other conflicts** (a title edited in both places) go to the newest change: the event's `occurredAt` vs. the bookmark's `title_updated_at`, the time of its last title edit in the app or in any browser. A separate column is used because `updated_at` also changes on trash, low value and tagging, which must not win a title conflict.
   5. **A `remove` op for a node that no longer exists** is acked `skipped` and counts as success.
 - **Undo from the trash** writes `create` ops for browsers. Each goes into the placement's original folder if it still exists, otherwise into the fav-visualizer folder. Read-only sources get nothing.
 - **Revoking a device** deletes its browser source with that source's placements, and its pending ops. Its bookmarks stay in the tool.
@@ -252,7 +252,7 @@ bookmarks
   title, domain (eTLD+1),
   status ('active'|'trashed'), trashed_at, trash_reason ('user'|'cleanup'|'source_removed'),
   low_value_at (nullable),
-  title_updated_at (set only by app title edits; rule 4 in §3.1),
+  title_updated_at (last title edit, in the app or a browser; rule 4 in §3.1),
   tagging_status ('pending'|'done'|'failed'), tagging_error, tagged_at,
   search tsvector GENERATED (title + domain + content excerpt via trigger),
   created_at, updated_at
@@ -336,7 +336,7 @@ All queries are hand-written SQL. There's no ORM and no query builder. The SQL i
 **Client (`db/client.ts`).** One postgres.js instance per process (API and worker), created from config:
 - `transform: postgres.camel`: result columns come back camelCased (`created_at` → `createdAt`), and the `db(rows, …columns)` insert helper maps camelCase keys back to snake_case.
 - `int8` is parsed to `number`, so `count(*)` and `sync_ops.id` aren't strings. Op ids stay far below 2⁵³.
-- Per-connection settings: `statement_timeout` 10 s (the worker raises it for long jobs), `idle_in_transaction_session_timeout` 30 s, `application_name` (`fav-api` / `fav-worker`).
+- Per-connection settings: `statement_timeout` 10 s (the worker raises it for long jobs), `idle_in_transaction_session_timeout` 30 s, `plan_cache_mode = force_custom_plan` (so prepared statements don't keep a plan made for a nearly empty table), `application_name` (`fav-api` / `fav-worker`).
 - Exports `type Db = ISql`: any handle a query runs on (the pool, a transaction or a reserved connection), so a repo works the same inside or outside a transaction. `type DbPool = Sql` is the pool itself, which services use to `begin` transactions. In postgres.js v4 a transaction handle shares `ISql` with the pool but isn't a `Sql`.
 
 **Writing queries.** Every query is a tagged template on a `Db` handle:
@@ -734,7 +734,7 @@ These fill gaps in SPEC.md. The first nine were confirmed on 2026-12-20 (impleme
 
 ## Changelog
 
-- **0.9** (2026-12-26): Bookmark uniqueness is a unique index on `md5(normalized_url)`, because a PostgreSQL index entry can't hold URLs near the 4,096-character limit. Sources other than browsers must have an `account_id` (§4, implementation plan task 2.1). Conflict rule 2 restores a `source_removed` bookmark whenever a browser reports a copy, even an older one (§3.1, task 2.4).
+- **0.9** (2026-12-26): Bookmark uniqueness is a unique index on `md5(normalized_url)`, because a PostgreSQL index entry can't hold URLs near the 4,096-character limit. Sources other than browsers must have an `account_id` (§4, implementation plan task 2.1). Conflict rule 2 restores a `source_removed` bookmark whenever a browser reports a copy, even an older one (§3.1, task 2.4). `title_updated_at` now also records browser title edits, so the newest of two browser edits wins, and older copies of a deleted bookmark get a `remove` op (§3.1, task 2.5).
 - **0.8** (2026-12-23): `Db` is postgres.js v4's `ISql`, plus `DbPool` for the pool (§4.1, implementation plan task 1.8).
 - **0.7** (2026-12-23): Multiple sources (SPEC v0.4). New §3.2: `sources` table, placements generalized to any source, a `SourceDefinition` registry, one ingest for read-only sources, tombstones. X is the first read-only source, read by the extension from x.com (§10.10). `browser_removed` becomes `source_removed`; `page_content.origin`; X post URLs normalize to the post id.
 - **0.6** (2026-12-23): Personal use only (SPEC v0.4). Removed the `users` table and every `user_id` column; login is one password whose hash is in config (§3 "auth", §5 "Auth", §10.7). Normalized bookmark URLs and tag names are now unique across the whole database.

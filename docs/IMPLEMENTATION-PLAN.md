@@ -543,7 +543,7 @@ flowchart LR
 - **Objective:** Close the loop between ops and browser events (TD §3.1 "Echo guard", rules 1, 2, 4, 5).
 - **Files affected:** `apps/api/src/modules/sync/service.ts`, `apps/api/test/sync-scenarios/*.test.ts`, `apps/api/test/helpers/sim-device.ts`.
 - **Dependencies:** 4.4, 4.5
-- **Expected outcome:** A `created` event with `originOpId` attaches the placement to that op's bookmark (and is idempotent with the ack in 4.3). A `changed` title event vs. an app title edit picks the newer one (`occurredAt` vs. `title_updated_at`); if the browser wins, `update` ops go to the other devices. A simulated-device helper drives the real endpoints for multi-device stories.
+- **Expected outcome:** A `created` event with `originOpId` attaches the placement to that op's bookmark (and is idempotent with the ack in 4.3). It never restores a trashed bookmark: if the app deleted it meanwhile, the new placement gets a `remove` op. So does an older copy that rule 2 leaves in the trash, whether it arrives by event or by snapshot; otherwise it would stay in the browser and come back once the trash is purged. A `changed` title event vs. an app title edit picks the newer one (`occurredAt` vs. `title_updated_at`); if the browser wins, `update` ops go to the other devices. A simulated-device helper drives the real endpoints for multi-device stories.
 - **Verification criteria:** Scenario tests from TD §8:
   - **3:** browser offline, app deletes, browser edits the title, browser reconnects → the bookmark stays trashed and the `remove` op is still delivered.
   - **4:** browser re-adds a trashed URL → bookmark restored.
@@ -554,7 +554,7 @@ flowchart LR
 - **Objective:** Finish revoke semantics (TD §3.1, §10.4) and fill `Device.pendingOps`.
 - **Files affected:** `apps/api/src/modules/devices/{service.ts,repo.ts}`, `apps/api/src/modules/sync/ops-service.ts`, tests.
 - **Dependencies:** 2.3, 4.3
-- **Expected outcome:** Revoke, in one transaction: sets `revoked_at`, deletes the device's browser source with its placements, and its pending ops. Bookmarks left with no placement stay active (unlike rule 3, revoking isn't a delete). `GET /v1/devices` returns real `pendingOps` and failed-op counts.
+- **Expected outcome:** Revoking takes `lockBookmarkWrites`, so it can't interleave with a batch being applied. Revoke, in one transaction: sets `revoked_at`, deletes the device's browser source with its placements, and its pending ops. Bookmarks left with no placement stay active (unlike rule 3, revoking isn't a delete). `GET /v1/devices` returns real `pendingOps` and failed-op counts.
 - **Verification criteria:** **Scenario 8:** revoke mid-sync → the next call returns `401 DEVICE_REVOKED`; its placements and ops are gone; its bookmarks are still `active`.
 
 #### 4.8 Realtime hub
@@ -913,7 +913,7 @@ All resolved on 2026-12-20 and written into TD v0.3. The tasks above already ref
 | G2 | Where single-use, 30 s WebSocket tickets live. In-memory breaks with more than one API process. | A `ws_tickets` table (hashed ticket, expiry, `used_at`), pruned daily. | 4.1, 4.8, 6.6 |
 | G3 | Ordering between `content.fetch` and `tagging.drain`. | The drain only picks bookmarks with a `page_content` row (fetched, blocked or failed); `content.fetch` enqueues a drain when it finishes. | 7.7 |
 | G4 | What "dismiss" means for a low-value item, which has no outcome that can change. | Dismissing a low-value item clears `low_value_at`. | 6.5 |
-| G5 | Rule 4 compared against `updated_at`, which also changes on trash, low value, tagging, etc. | A `title_updated_at` column on `bookmarks`, set only by app title edits. | 2.1, 4.5, 4.6 |
+| G5 | Rule 4 compared against `updated_at`, which also changes on trash, low value, tagging, etc. | A `title_updated_at` column on `bookmarks`, set by title edits (since 2.5 also by those made in a browser). | 2.1, 4.5, 4.6 |
 | G6 | Whether several `tag[]` values match any or all. | Any (OR). | 7.4 |
 | G7 | Production hosting (serving the web app from the API origin, TLS, worker, backups). | Out of scope for TD (§11). A separate deployment doc is written before the first real deploy; dev uses the Vite proxy. | Before first deploy |
 | G8 | How the extension knows the API origin. | Build-time env var `WXT_API_ORIGIN`; no runtime setting. | 2.8 |

@@ -8,8 +8,14 @@ export type Uuid = Static<typeof Uuid>;
 export const IdParams = Type.Object({ id: Uuid }, { additionalProperties: false });
 export type IdParams = Static<typeof IdParams>;
 
-/** RFC 3339 timestamp, as the API serializes every date. */
-export const DateTime = Type.String({ format: 'date-time' });
+/**
+ * RFC 3339 timestamp, as the API serializes every date. The format alone also
+ * allows leap seconds and hour-only offsets, which `new Date()` can't read.
+ */
+export const DateTime = Type.String({
+  format: 'date-time',
+  pattern: ':[0-5][0-9](\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$',
+});
 export type DateTime = Static<typeof DateTime>;
 
 /**
