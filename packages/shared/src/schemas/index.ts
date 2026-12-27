@@ -5,3 +5,5 @@ export * from './sync/nodes.ts';
 export * from './sync/snapshot.ts';
 export * from './sync/events.ts';
 export * from './sources/kinds.ts';
+export * from './api/bookmarks.ts';
+export * from './api/folders.ts';

@@ -437,8 +437,8 @@ BookmarkDetail  = BookmarkSummary & { placements: Placement[],
                     content?: { fetchedAt, excerpt, blocked, fetchError? },
                     linkHealth?: { lastOutcome, lastCheckedAt, consecutiveFailures, nextCheckAt },
                     tagging: { status, error?, taggedAt? } }
-Placement       = { sourceId, kind: 'browser', nodeId, folderPath, url, title }
-                | { sourceId, kind: 'x', postId, url, authorHandle, authorName, text, postedAt, links, media }
+Placement       = { sourceId, sourceName, kind: 'browser', nodeId, folderPath, url, title }
+                | { sourceId, sourceName, kind: 'x', postId, url, authorHandle, authorName, text, postedAt, links, media }
 Device          = { id, name, browser, lastSeenAt?, pendingOps, createdAt, revokedAt? }
 Source          = { id, kind, name, deviceId?, accountHandle?, placements: number,
                     lastSyncedAt?, lastFullSyncAt? }
@@ -511,7 +511,7 @@ Server messages: `{ type: 'ops_available' }` (devices); `{ type: 'bookmarks_chan
 | `POST /v1/bookmarks/retag` | `{ ids }` | `202 { queued }` |
 | `POST /v1/bookmarks/check` | `{ ids }` | `202 { queued }` ("check now") |
 | `DELETE /v1/trash` | — | `{ deleted }` (empty the trash now) |
-| `GET /v1/folders` | — | `{ sources: { sourceId, tree: FolderNode[] }[] }` (browser sources) |
+| `GET /v1/folders` | — | `{ sources: { sourceId, name, tree: FolderNode[] }[] }` (browser sources); `FolderNode = { name, count, children: FolderNode[] }`, where `count` includes subfolders |
 
 Search: `q` matches trigram similarity on title and URL, OR full-text search over title, domain and excerpt, then ranks the results by combining both scores. The client debounces input (~150 ms). Several `tag[]` values match bookmarks with **any** of the tags.
 
