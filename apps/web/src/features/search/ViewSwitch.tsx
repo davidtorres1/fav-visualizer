@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router';
+import { scrollToTop } from '../../lib/scroll-to-top.ts';
 
 export type SearchView = 'list' | 'cards';
 
@@ -14,7 +15,13 @@ export function ViewSwitch({ currentView }: { currentView: SearchView }) {
   return (
     <nav className="view-switch" aria-label="View">
       {VIEWS.map(({ view, label, pathname }) => (
-        <Link key={view} to={{ pathname, search }} aria-current={view === currentView ? 'page' : undefined}>
+        <Link
+          key={view}
+          to={{ pathname, search }}
+          aria-current={view === currentView ? 'page' : undefined}
+          // The same place in pixels would be at other bookmarks.
+          onClick={scrollToTop}
+        >
           {label}
         </Link>
       ))}

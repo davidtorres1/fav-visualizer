@@ -1,6 +1,7 @@
 import '../../styles/search.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Link } from 'react-router';
+import { scrollToTop } from '../../lib/scroll-to-top.ts';
 import { useFocusRescue } from '../../lib/use-focus-rescue.ts';
 import { useWideScreen } from '../../lib/use-wide-screen.ts';
 import { AddBookmarkDialog } from '../bookmark/AddBookmarkDialog.tsx';
@@ -259,13 +260,6 @@ export function SearchPage({ view = 'list', ResultList = BookmarkList }: SearchP
       )}
     </section>
   );
-}
-
-/** The best results of a new search are at the top. */
-function scrollToTop() {
-  if (window.scrollY > 0) {
-    window.scrollTo(0, 0);
-  }
 }
 
 /** Read aloud after each search. */

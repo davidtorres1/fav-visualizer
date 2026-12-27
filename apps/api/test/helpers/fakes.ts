@@ -21,6 +21,8 @@ export interface EnqueuedJob {
   queueName: string;
   data: object;
   startAfter?: Date;
+  priority?: number;
+  singletonKey?: string;
 }
 
 /** Only remembers the jobs, also those of a transaction that fails. */

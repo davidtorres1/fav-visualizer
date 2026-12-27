@@ -7,6 +7,8 @@ import { createLogger } from './lib/logger.ts';
 import { createSafeFetcher } from './lib/safe-fetch.ts';
 import { closeOnSignal } from './lib/shutdown.ts';
 import { createContentService } from './modules/content/service.ts';
+import { createCheckScheduler } from './modules/linkcheck/check-scheduler.ts';
+import { createLinkcheckService } from './modules/linkcheck/service.ts';
 import { createNotifier } from './modules/realtime/notifier.ts';
 
 /** Longer than the job queue waits for running jobs. */
@@ -30,14 +32,15 @@ async function startWorker() {
     await db.end({ timeout: 5 });
   });
 
-  const contentService = createContentService({
-    db,
-    clock: systemClock,
-    notifier: createNotifier(),
-    httpFetcher: createSafeFetcher(),
-  });
+  const serviceDeps = { db, clock: systemClock, notifier: createNotifier(), httpFetcher: createSafeFetcher(), jobQueue };
 
-  await jobQueue.work(createJobHandlers({ contentService }));
+  await jobQueue.work(
+    createJobHandlers({
+      contentService: createContentService(serviceDeps),
+      checkScheduler: createCheckScheduler(serviceDeps),
+      linkcheckService: createLinkcheckService(serviceDeps),
+    }),
+  );
 
   workerLogger.info('doing jobs');
 }

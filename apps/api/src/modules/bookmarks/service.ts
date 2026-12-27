@@ -16,6 +16,7 @@ import { cleanText } from '../../lib/clean-text.ts';
 import type { Clock } from '../../lib/clock.ts';
 import { newId } from '../../lib/ids.ts';
 import type { FetchScheduler } from '../content/fetch-scheduler.ts';
+import type { CheckScheduler } from '../linkcheck/check-scheduler.ts';
 import type { Notifier } from '../realtime/notifier.ts';
 import { readOnlyKinds } from '../sources/registry.ts';
 import type { OpsService } from '../sync/ops-service.ts';
@@ -39,6 +40,7 @@ export interface BookmarksServiceDeps {
   clock: Clock;
   notifier: Notifier;
   fetchScheduler: FetchScheduler;
+  checkScheduler: Pick<CheckScheduler, 'planFirstChecks'>;
   opsService: Pick<OpsService, 'enqueueCreateOps' | 'enqueueRemoveOps' | 'enqueueRestoreOps' | 'enqueueUpdateOps'>;
 }
 
@@ -56,7 +58,14 @@ export interface IncomingBookmark {
  * The merged bookmarks (TD §3 "bookmarks"). Methods that take a transaction
  * are for other modules' writes; the caller holds `lockBookmarkWrites`.
  */
-export function createBookmarksService({ db, clock, notifier, opsService, fetchScheduler }: BookmarksServiceDeps) {
+export function createBookmarksService({
+  db,
+  clock,
+  notifier,
+  opsService,
+  fetchScheduler,
+  checkScheduler,
+}: BookmarksServiceDeps) {
   /** Runs `write` with the writes of browsers waiting. */
   function writeAlone<WriteResult>(write: (transaction: Db) => Promise<WriteResult>): Promise<WriteResult> {
     return withTxRetry(async () => {
@@ -109,6 +118,11 @@ export function createBookmarksService({ db, clock, notifier, opsService, fetchS
     await bookmarksRepo(transaction).insertMany(newBookmarks);
 
     await fetchScheduler.scheduleFetches(transaction, newBookmarks);
+
+    await checkScheduler.planFirstChecks(
+      transaction,
+      newBookmarks.map(({ id }) => id),
+    );
 
     return new Map(newBookmarks.map((newBookmark) => [newBookmark.normalizedUrl, newBookmark.id]));
   }

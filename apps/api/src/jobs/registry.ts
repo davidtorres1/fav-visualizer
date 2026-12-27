@@ -1,5 +1,8 @@
 import { fetchContentJob } from '../modules/content/jobs.ts';
 import type { ContentService } from '../modules/content/service.ts';
+import type { CheckScheduler } from '../modules/linkcheck/check-scheduler.ts';
+import { checkLinkJob, scanDueLinksJob } from '../modules/linkcheck/jobs.ts';
+import type { LinkcheckService } from '../modules/linkcheck/service.ts';
 import type { JobPayloads, QueueName } from './queues.ts';
 
 export interface JobAttempt {
@@ -14,6 +17,8 @@ export type JobHandlers<Payloads = JobPayloads> = {
 
 export interface JobHandlerDeps {
   contentService: Pick<ContentService, 'fetchContent'>;
+  checkScheduler: Pick<CheckScheduler, 'enqueueDue'>;
+  linkcheckService: Pick<LinkcheckService, 'checkBookmark'>;
 }
 
 /**
@@ -25,6 +30,14 @@ export class PermanentJobError extends Error {
 }
 
 /** The handlers of all modules. */
-export function createJobHandlers({ contentService }: JobHandlerDeps): Required<JobHandlers<Pick<JobPayloads, QueueName>>> {
-  return { 'content.fetch': fetchContentJob(contentService) };
+export function createJobHandlers({
+  contentService,
+  checkScheduler,
+  linkcheckService,
+}: JobHandlerDeps): Required<JobHandlers<Pick<JobPayloads, QueueName>>> {
+  return {
+    'content.fetch': fetchContentJob(contentService),
+    'linkcheck.check': checkLinkJob(linkcheckService),
+    'linkcheck.scan': scanDueLinksJob(checkScheduler),
+  };
 }

@@ -140,6 +140,7 @@ describe('deleting', () => {
       clock,
       notifier: createNotifier(),
       fetchScheduler: { scheduleFetches: failToQueue },
+      checkScheduler: { planFirstChecks: failToQueue },
       opsService: {
         enqueueCreateOps: failToQueue,
         enqueueRemoveOps: failToQueue,

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
+import { setTimeout as sleepMs } from 'node:timers/promises';
 import { createMemoryLogger } from '../../test/helpers/fakes.ts';
 import { cloneTemplate } from '../../test/helpers/test-db.ts';
 import { waitUntil } from '../../test/helpers/wait-until.ts';
@@ -10,6 +11,7 @@ import { PermanentJobError } from './registry.ts';
 interface TestPayloads {
   greet: { name: string };
   nightly: object;
+  visit: { host: string };
 }
 
 const { db, url, close: closeTestDb } = await cloneTemplate();
@@ -24,6 +26,7 @@ const createTestQueue = (appName: 'fav-api' | 'fav-worker', retryLimit = 2) =>
     definitions: {
       greet: { options: { retryLimit, retryDelay: 0 }, concurrency: 2 },
       nightly: { options: TRANSIENT_RETRIES, concurrency: 1, cron: '0 3 * * *' },
+      visit: { options: {}, isOneAtATimePerKey: true, concurrency: 3 },
     },
   });
 
@@ -32,6 +35,11 @@ const apiQueue = createTestQueue('fav-api');
 const workerQueue = createTestQueue('fav-worker');
 
 const attemptedNames: string[] = [];
+
+/** How many visits are going on, and the most there were at once. */
+const visitsByHost = new Map<string, { current: number; most: number; total: number }>();
+
+let mostHostsAtOnce = 0;
 
 const countAttempts = (name: string) => attemptedNames.filter((attemptedName) => attemptedName === name).length;
 
@@ -50,6 +58,23 @@ await workerQueue.work({
     if (name === 'impossible') {
       throw new PermanentJobError('Never');
     }
+  },
+  visit: async ({ host }) => {
+    const hostVisits = visitsByHost.get(host) ?? { current: 0, most: 0, total: 0 };
+
+    visitsByHost.set(host, hostVisits);
+
+    hostVisits.current++;
+
+    hostVisits.total++;
+
+    hostVisits.most = Math.max(hostVisits.most, hostVisits.current);
+
+    mostHostsAtOnce = Math.max(mostHostsAtOnce, [...visitsByHost.values()].filter(({ current }) => current > 0).length);
+
+    await sleepMs(300);
+
+    hostVisits.current--;
   },
 });
 
@@ -130,6 +155,22 @@ describe('a job', () => {
   });
 });
 
+test('jobs with the same key wait for each other, and not for the others', async () => {
+  const visitJobs = ['a.example', 'a.example', 'a.example', 'b.example'].map((host) => ({
+    data: { host },
+    singletonKey: host,
+  }));
+
+  await db.begin((transaction) => apiQueue.enqueue(transaction, 'visit', visitJobs));
+
+  await waitUntil(() => {
+    assert.deepEqual(visitsByHost.get('a.example'), { current: 0, most: 1, total: 3 });
+    assert.deepEqual(visitsByHost.get('b.example'), { current: 0, most: 1, total: 1 });
+  });
+
+  assert.equal(mostHostsAtOnce, 2);
+});
+
 test('schedules are registered, and old ones removed', async () => {
   const listSchedules = () => db`select name, cron from pgboss.schedule`;
 
@@ -156,7 +197,7 @@ test('after a failed start, the next job tries again', async () => {
   const failingQueue = createJobQueue<TestPayloads>('fav-api', {
     config: { DATABASE_URL: url },
     logger,
-    definitions: { greet: { options: {}, concurrency: 1 }, nightly: { options: {}, concurrency: 1 } },
+    definitions: { greet: { options: {}, concurrency: 1 }, nightly: { options: {}, concurrency: 1 }, visit: { options: {}, concurrency: 1 } },
   });
 
   await db`update pgboss.version set version = 1`;

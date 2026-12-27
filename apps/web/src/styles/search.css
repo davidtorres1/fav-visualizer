@@ -479,7 +479,19 @@
 
 /* The titles need the room. */
 @media (max-width: 30rem) {
-  .bookmark-icon {
+  .bookmark-row .bookmark-icon {
     display: none;
+  }
+
+  .filters {
+    flex-wrap: wrap;
+  }
+
+  .filter-choices {
+    flex-basis: 100%;
+  }
+
+  .view-switch {
+    margin-left: 0;
   }
 }

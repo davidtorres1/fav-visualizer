@@ -22,6 +22,8 @@ import { devicesRoutes } from './modules/devices/routes.ts';
 import { createDevicesService } from './modules/devices/service.ts';
 import { healthRoutes } from './modules/health/routes.ts';
 import { createHub } from './modules/realtime/hub.ts';
+import { createCheckScheduler } from './modules/linkcheck/check-scheduler.ts';
+import { linkcheckRoutes } from './modules/linkcheck/routes.ts';
 import { createNotifier } from './modules/realtime/notifier.ts';
 import { realtimeRoutes } from './modules/realtime/routes.ts';
 import { createTicketsService } from './modules/realtime/tickets.ts';
@@ -105,7 +107,9 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   const fetchScheduler = createFetchScheduler(appDeps);
 
-  const bookmarksService = createBookmarksService({ ...serviceDeps, opsService, fetchScheduler });
+  const checkScheduler = createCheckScheduler(appDeps);
+
+  const bookmarksService = createBookmarksService({ ...serviceDeps, opsService, fetchScheduler, checkScheduler });
 
   const syncService = createSyncService({ ...serviceDeps, bookmarksService, opsService });
 
@@ -128,6 +132,8 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
   await app.register(devicesRoutes, { devicesService });
 
   await app.register(bookmarksRoutes, { bookmarksService });
+
+  await app.register(linkcheckRoutes, { checkScheduler });
 
   await app.register(syncRoutes, { syncService, snapshotService, opsService });
 

@@ -10,3 +10,4 @@ export * from './api/realtime.ts';
 export * from './sources/kinds.ts';
 export * from './api/bookmarks.ts';
 export * from './api/folders.ts';
+export * from './api/linkcheck.ts';
