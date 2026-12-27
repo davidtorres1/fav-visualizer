@@ -1,5 +1,15 @@
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
-import { BookmarkDetail, BookmarkListQuery, BookmarkPage, FolderTrees, IdParams } from '@fav/shared';
+import {
+  BookmarkDetail,
+  BookmarkListQuery,
+  BookmarkPage,
+  BulkDeleteRequest,
+  BulkDeleteResponse,
+  EmptyTrashResponse,
+  FolderTrees,
+  IdParams,
+} from '@fav/shared';
+import { Type } from 'typebox';
 import type { BookmarksService } from './service.ts';
 
 export const bookmarksRoutes: FastifyPluginAsyncTypebox<{ bookmarksService: BookmarksService }> = async (
@@ -16,6 +26,34 @@ export const bookmarksRoutes: FastifyPluginAsyncTypebox<{ bookmarksService: Book
     '/v1/bookmarks/:id',
     { config: { auth: 'session' }, schema: { params: IdParams, response: { 200: BookmarkDetail } } },
     async (request) => bookmarksService.getDetail(request.params.id),
+  );
+
+  app.delete(
+    '/v1/bookmarks/:id',
+    { config: { auth: 'session' }, schema: { params: IdParams, response: { 204: Type.Null() } } },
+    async (request, reply) => {
+      await bookmarksService.deleteOne(request.params.id);
+
+      return reply.code(204).send(null);
+    },
+  );
+
+  app.post(
+    '/v1/bookmarks/bulk-delete',
+    { config: { auth: 'session' }, schema: { body: BulkDeleteRequest, response: { 200: BulkDeleteResponse } } },
+    async (request) => ({ trashed: await bookmarksService.deleteMany(request.body.ids) }),
+  );
+
+  app.post(
+    '/v1/bookmarks/:id/restore',
+    { config: { auth: 'session' }, schema: { params: IdParams, response: { 200: BookmarkDetail } } },
+    async (request) => bookmarksService.restoreOne(request.params.id),
+  );
+
+  app.delete(
+    '/v1/trash',
+    { config: { auth: 'session' }, schema: { response: { 200: EmptyTrashResponse } } },
+    async () => ({ deleted: await bookmarksService.emptyTrash() }),
   );
 
   app.get(

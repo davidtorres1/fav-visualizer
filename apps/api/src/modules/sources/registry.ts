@@ -12,6 +12,13 @@ export function canWrite(kind: SourceKind, writeAction: SourceWriteAction): bool
   return sourceDefinitions[kind].writes[writeAction];
 }
 
+/** The kinds whose copies the app can't delete at the source. */
+export function readOnlyKinds(): SourceKind[] {
+  return Object.values(sourceDefinitions)
+    .filter((sourceDefinition) => !sourceDefinition.writes.remove)
+    .map((sourceDefinition) => sourceDefinition.kind);
+}
+
 /** The kind that the URL belongs to, wherever it was saved, or null for an ordinary URL. */
 export function ownerOfUrl(
   normalizedKey: string,

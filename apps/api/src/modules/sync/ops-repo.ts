@@ -25,7 +25,7 @@ export interface TargetDevice {
 
 export function opsRepo(db: Db) {
   return {
-    /** One `remove` per placement in a source of these kinds. */
+    /** One `remove` per placement in a source of these kinds, unless it's waiting already. */
     async insertRemoveOps(bookmarkIds: string[], sourceKinds: SourceKind[]) {
       await db`
         insert into sync_ops (device_id, type, bookmark_id, payload)
@@ -37,6 +37,11 @@ export function opsRepo(db: Db) {
         where p.bookmark_id = any(${bookmarkIds}::uuid[])
           and s.kind = any(${sourceKinds}::text[])
           and d.revoked_at is null
+          and not exists (
+            select 1 from sync_ops waiting
+            where waiting.device_id = d.id and waiting.type = 'remove' and waiting.status = 'pending'
+              and waiting.payload ->> 'nodeId' = p.external_id
+          )
         order by p.bookmark_id, p.id`;
     },
 
@@ -70,6 +75,43 @@ export function opsRepo(db: Db) {
           and s.kind = any(${sourceKinds}::text[])
           and d.revoked_at is null
         order by p.id`;
+    },
+
+    /** The devices with a `create` for the bookmark that they haven't done yet. */
+    async listDevicesAwaitingCreate(bookmarkId: string): Promise<string[]> {
+      const waitingOps = await db<{ deviceId: string }[]>`
+        select distinct device_id from sync_ops
+        where bookmark_id = ${bookmarkId} and type = 'create' and status = 'pending'`;
+
+      return waitingOps.map((waitingOp) => waitingOp.deviceId);
+    },
+
+    /** The devices that have a copy of the bookmark, and won't be told to remove it. */
+    async listDevicesKeepingCopy(bookmarkId: string): Promise<string[]> {
+      const keptCopies = await db<{ deviceId: string }[]>`
+        select distinct s.device_id
+        from placements p
+        join sources s on s.id = p.source_id
+        where p.bookmark_id = ${bookmarkId}
+          and s.device_id is not null
+          and not exists (
+            select 1 from sync_ops waiting
+            where waiting.device_id = s.device_id and waiting.type = 'remove' and waiting.status = 'pending'
+              and waiting.payload ->> 'nodeId' = p.external_id
+          )`;
+
+      return keptCopies.map((keptCopy) => keptCopy.deviceId);
+    },
+
+    /** Where the bookmark was in each browser when it was last removed from it. */
+    async findRemovedFolders(bookmarkId: string): Promise<Map<string, string>> {
+      const lastRemovals = await db<{ deviceId: string; parentNodeId: string }[]>`
+        select distinct on (device_id) device_id, payload ->> 'parentNodeId' as parent_node_id
+        from sync_ops
+        where bookmark_id = ${bookmarkId} and type = 'remove' and payload ? 'parentNodeId'
+        order by device_id, id desc`;
+
+      return new Map(lastRemovals.map(({ deviceId, parentNodeId }) => [deviceId, parentNodeId]));
     },
 
     async listTargetDevices(sourceKinds: SourceKind[]): Promise<TargetDevice[]> {

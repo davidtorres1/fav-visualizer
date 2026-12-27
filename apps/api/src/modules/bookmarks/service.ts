@@ -7,10 +7,14 @@ import {
   type FolderTrees,
 } from '@fav/shared';
 import type { Db, DbPool } from '../../db/client.ts';
+import { withTxRetry } from '../../db/errors.ts';
+import { lockBookmarkWrites } from '../../db/locks.ts';
 import { AppError } from '../../lib/app-error.ts';
 import { cleanText } from '../../lib/clean-text.ts';
 import type { Clock } from '../../lib/clock.ts';
 import { newId } from '../../lib/ids.ts';
+import { readOnlyKinds } from '../sources/registry.ts';
+import type { OpsService } from '../sync/ops-service.ts';
 import { decodeCursor, encodeCursor, type BookmarkSort } from './cursor.ts';
 import { readFolderTrees } from './folders.ts';
 import { bookmarksRepo, type BookmarkStateRow, type TrashReason } from './repo.ts';
@@ -20,6 +24,12 @@ import { bookmarkSearchRepo, type BookmarkListRow } from './search-repo.ts';
 const MAX_SEARCH_WORDS = 10;
 
 const DEFAULT_PAGE_SIZE = 50;
+
+export interface BookmarksServiceDeps {
+  db: DbPool;
+  clock: Clock;
+  opsService: Pick<OpsService, 'enqueueRemoveOps' | 'enqueueRestoreOps'>;
+}
 
 export type BookmarksService = ReturnType<typeof createBookmarksService>;
 
@@ -35,8 +45,95 @@ export interface IncomingBookmark {
  * The merged bookmarks (TD §3 "bookmarks"). Methods that take a transaction
  * are for other modules' writes; the caller holds `lockBookmarkWrites`.
  */
-export function createBookmarksService({ db, clock }: { db: DbPool; clock: Clock }) {
+export function createBookmarksService({ db, clock, opsService }: BookmarksServiceDeps) {
+  /** Runs `write` with the writes of browsers waiting. */
+  function writeAlone<WriteResult>(write: (transaction: Db) => Promise<WriteResult>): Promise<WriteResult> {
+    return withTxRetry(async () => {
+      const writeResult = await db.begin(async (transaction) => {
+        await lockBookmarkWrites(transaction);
+
+        // In an object, because `begin` would unwrap an array.
+        return { result: await write(transaction) };
+      });
+
+      return writeResult.result as WriteResult;
+    });
+  }
+
+  /** Moves bookmarks to the trash and removes them from every browser. Returns how many weren't there yet. */
+  async function trashInApp(bookmarkIds: string[], trashReason: TrashReason): Promise<number> {
+    return writeAlone(async (transaction) => {
+      const trashedIds = await bookmarksRepo(transaction).trash(bookmarkIds, trashReason, clock.now());
+
+      await opsService.enqueueRemoveOps(transaction, trashedIds);
+
+      return trashedIds.length;
+    });
+  }
+
+  async function getDetail(bookmarkId: string): Promise<BookmarkDetail> {
+    const repo = bookmarksRepo(db);
+
+    const [detailRow, placementRows] = await Promise.all([
+      repo.findDetail(bookmarkId),
+      repo.listBrowserPlacements(bookmarkId),
+    ]);
+
+    if (!detailRow) {
+      throw bookmarkNotFound();
+    }
+
+    const { taggingStatus, taggingError, taggedAt } = detailRow;
+
+    return {
+      ...toSummary({ ...detailRow, sourceIds: [...new Set(placementRows.map(({ sourceId }) => sourceId))] }),
+      placements: placementRows.map(({ externalId, ...placementRow }) => ({
+        ...placementRow,
+        kind: 'browser',
+        nodeId: externalId,
+      })),
+      tagging: {
+        status: taggingStatus,
+        ...(taggingError === null ? {} : { error: taggingError }),
+        ...(taggedAt === null ? {} : { taggedAt: taggedAt.toISOString() }),
+      },
+    };
+  }
+
   return {
+    getDetail,
+
+    /** Deleting one that is in the trash already changes nothing. */
+    async deleteOne(bookmarkId: string): Promise<void> {
+      if ((await trashInApp([bookmarkId], 'user')) === 0 && !(await bookmarksRepo(db).findDetail(bookmarkId))) {
+        throw bookmarkNotFound();
+      }
+    },
+
+    async deleteMany(bookmarkIds: string[]): Promise<number> {
+      return trashInApp(bookmarkIds, 'user');
+    },
+
+    /** Takes a bookmark out of the trash and puts it back in the browsers. Does nothing to an active one. */
+    async restoreOne(bookmarkId: string): Promise<BookmarkDetail> {
+      await writeAlone(async (transaction) => {
+        const repo = bookmarksRepo(transaction);
+
+        const [restoredId] = await repo.restore([bookmarkId], clock.now());
+
+        if (restoredId !== undefined) {
+          await opsService.enqueueRestoreOps(transaction, (await repo.findDetail(restoredId))!);
+        }
+      });
+
+      return getDetail(bookmarkId);
+    },
+
+    /** The browsers still get the `remove` ops that are waiting. */
+    async emptyTrash(): Promise<number> {
+      return writeAlone((transaction) => bookmarksRepo(transaction).purgeTrash(readOnlyKinds()));
+    },
+
     async list(listQuery: BookmarkListQuery): Promise<BookmarkPage> {
       const searchWords = splitWords(listQuery.q ?? '');
 
@@ -65,35 +162,6 @@ export function createBookmarksService({ db, clock }: { db: DbPool; clock: Clock
       );
 
       return { items: bookmarkRows.map(toSummary), nextCursor: nextCursor && encodeCursor(nextCursor) };
-    },
-
-    async getDetail(bookmarkId: string): Promise<BookmarkDetail> {
-      const repo = bookmarksRepo(db);
-
-      const [detailRow, placementRows] = await Promise.all([
-        repo.findDetail(bookmarkId),
-        repo.listBrowserPlacements(bookmarkId),
-      ]);
-
-      if (!detailRow) {
-        throw new AppError('NOT_FOUND', 404, 'This bookmark doesn’t exist.');
-      }
-
-      const { taggingStatus, taggingError, taggedAt } = detailRow;
-
-      return {
-        ...toSummary({ ...detailRow, sourceIds: [...new Set(placementRows.map(({ sourceId }) => sourceId))] }),
-        placements: placementRows.map(({ externalId, ...placementRow }) => ({
-          ...placementRow,
-          kind: 'browser',
-          nodeId: externalId,
-        })),
-        tagging: {
-          status: taggingStatus,
-          ...(taggingError === null ? {} : { error: taggingError }),
-          ...(taggedAt === null ? {} : { taggedAt: taggedAt.toISOString() }),
-        },
-      };
     },
 
     async listFolders(): Promise<FolderTrees> {
@@ -150,6 +218,10 @@ export function createBookmarksService({ db, clock }: { db: DbPool; clock: Clock
       await bookmarksRepo(transaction).restore(bookmarkIds, clock.now());
     },
   };
+}
+
+function bookmarkNotFound() {
+  return new AppError('NOT_FOUND', 404, 'This bookmark doesn’t exist.');
 }
 
 /** Letters and digits only: the signs between them aren't part of what's compared. */

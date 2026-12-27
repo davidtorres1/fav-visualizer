@@ -224,12 +224,15 @@ describe('acking', () => {
       folderPath: ['Bookmarks bar'],
     });
 
-    const newBookmark = { id: await createBookmark(db), url: 'https://new.example/', title: 'New' };
+    const [folderBookmark, looseBookmark] = [
+      { id: await createBookmark(db), url: 'https://new.example/', title: 'New' },
+      { id: await createBookmark(db), url: 'https://loose.example/', title: 'Loose' },
+    ];
 
-    await opsService.enqueueCreateOps(db, newBookmark, {
+    await opsService.enqueueCreateOps(db, folderBookmark, {
       parentNodeIdByDevice: new Map([[work.deviceId, '1']]),
     });
-    await opsService.enqueueCreateOps(db, newBookmark);
+    await opsService.enqueueCreateOps(db, looseBookmark);
 
     const [folderOp, appFolderOp] = (await work.pullOps()).ops;
 
@@ -241,16 +244,27 @@ describe('acking', () => {
     await work.ackOps(...opResults);
     await work.ackOps(...opResults);
 
-    const newCopy = {
-      bookmarkId: newBookmark.id,
-      sourceId: work.sourceId,
-      url: 'https://new.example/',
-      title: 'New',
-    };
+    const { sourceId } = work;
 
     assert.deepEqual((await readPlacements()).slice(1), [
-      { ...newCopy, externalId: '200', parentExternalId: '1', folderPath: ['Bookmarks bar'] },
-      { ...newCopy, externalId: '201', parentExternalId: '77', folderPath: [] },
+      {
+        bookmarkId: folderBookmark.id,
+        sourceId,
+        externalId: '200',
+        parentExternalId: '1',
+        folderPath: ['Bookmarks bar'],
+        url: 'https://new.example/',
+        title: 'New',
+      },
+      {
+        bookmarkId: looseBookmark.id,
+        sourceId,
+        externalId: '201',
+        parentExternalId: '77',
+        folderPath: [],
+        url: 'https://loose.example/',
+        title: 'Loose',
+      },
     ]);
   });
 

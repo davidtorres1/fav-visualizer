@@ -278,7 +278,7 @@ sync_snapshot_nodes                  -- staging for multi-part snapshots, cleare
   PRIMARY KEY (device_id, snapshot_id, node_id)
 
 ws_tickets                           -- single-use WebSocket tickets, pruned daily
-  ticket_hash (pk), device_id (FK cascade) or session_hash (FK cascade): one of them,
+  ticket_hash (pk), device_id (nullable: null for web sessions),
   expires_at, used_at (nullable)
 
 sync_events                          -- idempotency log, pruned after 30 days

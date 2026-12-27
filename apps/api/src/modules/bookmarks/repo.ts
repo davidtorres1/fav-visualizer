@@ -1,3 +1,4 @@
+import type { SourceKind } from '@fav/shared';
 import type { Db } from '../../db/client.ts';
 import { chunkList } from '../../lib/chunk-list.ts';
 
@@ -92,11 +93,31 @@ export function bookmarksRepo(db: Db) {
       return trashedRows.map((trashedRow) => trashedRow.id);
     },
 
-    async restore(bookmarkIds: string[], currentTime: Date) {
-      await db`
+    async restore(bookmarkIds: string[], currentTime: Date): Promise<string[]> {
+      const restoredRows = await db<{ id: string }[]>`
         update bookmarks
         set status = 'active', trashed_at = null, trash_reason = null, updated_at = ${currentTime}
-        where id = any(${bookmarkIds}::uuid[]) and status = 'trashed'`;
+        where id = any(${bookmarkIds}::uuid[]) and status = 'trashed'
+        returning id`;
+
+      return restoredRows.map((restoredRow) => restoredRow.id);
+    },
+
+    /**
+     * Deletes everything in the trash for good. Copies in sources of the kinds the
+     * app can't remove from stay as tombstones, so that they don't come back.
+     */
+    async purgeTrash(readOnlyKinds: SourceKind[]): Promise<number> {
+      await db`
+        update placements p
+        set bookmark_id = null
+        from bookmarks b, sources s
+        where b.id = p.bookmark_id and s.id = p.source_id
+          and b.status = 'trashed' and s.kind = any(${readOnlyKinds}::text[])`;
+
+      const purgedRows = await db`delete from bookmarks where status = 'trashed'`;
+
+      return purgedRows.count;
     },
   };
 }

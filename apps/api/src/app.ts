@@ -89,9 +89,9 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   const devicesService = createDevicesService(appDeps);
 
-  const bookmarksService = createBookmarksService(appDeps);
-
   const opsService = createOpsService(appDeps);
+
+  const bookmarksService = createBookmarksService({ ...appDeps, opsService });
 
   const syncService = createSyncService({ ...appDeps, bookmarksService });
 

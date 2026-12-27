@@ -121,3 +121,24 @@ export type BookmarkListQuery = Static<typeof BookmarkListQuery>;
 
 export const BookmarkPage = Paginated(BookmarkSummary);
 export type BookmarkPage = Static<typeof BookmarkPage>;
+
+/** `POST /v1/bookmarks/bulk-delete`. */
+export const BulkDeleteRequest = Type.Object(
+  { ids: Type.Array(Uuid, { minItems: 1, maxItems: 500 }) },
+  { additionalProperties: false },
+);
+export type BulkDeleteRequest = Static<typeof BulkDeleteRequest>;
+
+/** How many went to the trash. Those already there, or that don't exist, don't count. */
+export const BulkDeleteResponse = Type.Object(
+  { trashed: Type.Integer({ minimum: 0 }) },
+  { additionalProperties: false },
+);
+export type BulkDeleteResponse = Static<typeof BulkDeleteResponse>;
+
+/** `DELETE /v1/trash`. */
+export const EmptyTrashResponse = Type.Object(
+  { deleted: Type.Integer({ minimum: 0 }) },
+  { additionalProperties: false },
+);
+export type EmptyTrashResponse = Static<typeof EmptyTrashResponse>;

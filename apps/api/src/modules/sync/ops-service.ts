@@ -24,25 +24,44 @@ export type OpsService = ReturnType<typeof createOpsService>;
  * `lockBookmarkWrites`: a device's cursor relies on op ids appearing in order.
  */
 export function createOpsService({ db, clock }: OpsServiceDeps) {
+  /** Adds the bookmark to every browser, by default into its fav-visualizer folder. */
+  async function enqueueCreateOps(
+    transaction: Db,
+    { id, url, title }: { id: string; url: string; title: string },
+    { parentNodeIdByDevice = new Map<string, string>() }: { parentNodeIdByDevice?: Map<string, string> } = {},
+  ) {
+    const repo = opsRepo(transaction);
+
+    // Deleted and restored while a browser was offline: once is enough.
+    const devicesToSkip = new Set([
+      ...(await repo.listDevicesAwaitingCreate(id)),
+      ...(await repo.listDevicesKeepingCopy(id)),
+    ]);
+
+    for (const { deviceId } of await repo.listTargetDevices(writableKinds('create'))) {
+      if (devicesToSkip.has(deviceId)) {
+        continue;
+      }
+
+      const parentNodeId = parentNodeIdByDevice.get(deviceId);
+
+      await repo.insertCreateOp(deviceId, id, { url, title, ...(parentNodeId === undefined ? {} : { parentNodeId }) });
+    }
+  }
+
   return {
+    enqueueCreateOps,
+
+    /** Puts a bookmark that comes out of the trash back where each browser had it. */
+    async enqueueRestoreOps(transaction: Db, bookmark: { id: string; url: string; title: string }) {
+      await enqueueCreateOps(transaction, bookmark, {
+        parentNodeIdByDevice: await opsRepo(transaction).findRemovedFolders(bookmark.id),
+      });
+    },
+
     /** Removes every copy of the bookmarks. */
     async enqueueRemoveOps(transaction: Db, bookmarkIds: string[]) {
       await opsRepo(transaction).insertRemoveOps(bookmarkIds, writableKinds('remove'));
-    },
-
-    /** Adds the bookmark to every browser, by default into its fav-visualizer folder. */
-    async enqueueCreateOps(
-      transaction: Db,
-      { id, url, title }: { id: string; url: string; title: string },
-      { parentNodeIdByDevice = new Map<string, string>() }: { parentNodeIdByDevice?: Map<string, string> } = {},
-    ) {
-      const repo = opsRepo(transaction);
-
-      for (const { deviceId } of await repo.listTargetDevices(writableKinds('create'))) {
-        const parentNodeId = parentNodeIdByDevice.get(deviceId);
-
-        await repo.insertCreateOp(deviceId, id, { url, title, ...(parentNodeId === undefined ? {} : { parentNodeId }) });
-      }
     },
 
     /** Gives every copy of the bookmark the new title. */

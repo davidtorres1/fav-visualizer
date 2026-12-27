@@ -134,11 +134,20 @@ export function syncRepo(db: Db) {
       await db`delete from placements where id = any(${placementIds}::uuid[])`;
     },
 
-    /** Copies per bookmark, over all sources. Bookmarks without any are left out. */
+    /**
+     * Copies per bookmark, over all sources. Bookmarks without any are left out.
+     * Counts those the app is still adding to a browser: right after undoing a
+     * delete, the old copy goes first and the new one comes later.
+     */
     async countPlacements(bookmarkIds: string[]): Promise<Map<string, number>> {
       const placementCounts = await db<{ bookmarkId: string; count: number }[]>`
-        select bookmark_id, count(*) from placements
-        where bookmark_id = any(${bookmarkIds}::uuid[])
+        select bookmark_id, count(*) from (
+          select bookmark_id from placements
+          where bookmark_id = any(${bookmarkIds}::uuid[])
+          union all
+          select bookmark_id from sync_ops
+          where bookmark_id = any(${bookmarkIds}::uuid[]) and type = 'create' and status = 'pending'
+        ) as copies
         group by bookmark_id`;
 
       return new Map(placementCounts.map(({ bookmarkId, count }) => [bookmarkId, count]));
