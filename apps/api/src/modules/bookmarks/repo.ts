@@ -84,13 +84,16 @@ export function bookmarksRepo(db: Db) {
     },
 
     async setUndatedTitles(titleEdits: { bookmarkId: string; title: string }[], currentTime: Date) {
-      await db`
-        update bookmarks set title = edited.title, title_updated_at = null, updated_at = ${currentTime}
-        from unnest(
-          ${titleEdits.map(({ bookmarkId }) => bookmarkId)}::uuid[],
-          ${titleEdits.map(({ title }) => title)}::text[]
-        ) as edited (bookmark_id, title)
-        where bookmarks.id = edited.bookmark_id`;
+      // Each one is indexed again with the text of its page. All in one statement could take too long.
+      for (const editChunk of chunkList(titleEdits, 500)) {
+        await db`
+          update bookmarks set title = edited.title, title_updated_at = null, updated_at = ${currentTime}
+          from unnest(
+            ${editChunk.map(({ bookmarkId }) => bookmarkId)}::uuid[],
+            ${editChunk.map(({ title }) => title)}::text[]
+          ) as edited (bookmark_id, title)
+          where bookmarks.id = edited.bookmark_id`;
+      }
     },
 
     async trash(bookmarkIds: string[], trashReason: TrashReason, currentTime: Date): Promise<string[]> {
