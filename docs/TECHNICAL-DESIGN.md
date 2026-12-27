@@ -693,7 +693,7 @@ Sync scenarios that must have tests:
 `pnpm --filter @fav/api eval:tagging` runs the real tagging prompt against about 50 fixture bookmarks with Haiku 4.5. It reports tag reuse rate, near-duplicate tags and tags per bookmark. It spends real money, so it never runs in CI. Use it when changing the prompt.
 
 ### CI (per push)
-`pnpm install --frozen-lockfile` → `pnpm -r typecheck` → `pnpm -r lint` → `pnpm -r test`, with a PostgreSQL 18 service container. A test fails if any route is registered without a `response` schema. Lint fails on any `.unsafe` outside the two allowed files (§4.1).
+`pnpm install --frozen-lockfile` → `pnpm -r typecheck` → `pnpm -r lint` → `pnpm -r test` → `pnpm -r build`, with a PostgreSQL 18 service container. A test fails if any route is registered without a `response` schema. Lint fails on any `.unsafe` outside the two allowed files (§4.1).
 
 ### Later
 Playwright end-to-end tests with the unpacked extension loaded into Chromium (pair → sync → delete in the app → gone from the browser), once the core sync is stable.

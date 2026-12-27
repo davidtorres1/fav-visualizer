@@ -3,7 +3,8 @@
   "compilerOptions": {
     "lib": ["es2024", "dom", "dom.iterable"],
     "module": "esnext",
-    "moduleResolution": "bundler"
+    "moduleResolution": "bundler",
+    "types": ["chrome", "node"]
   },
-  "include": ["src", "test", "wxt.config.ts"]
+  "include": ["src", "test", "wxt.config.ts", "vitest.config.ts"]
 }

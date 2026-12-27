@@ -62,6 +62,11 @@ export default defineConfig(
   },
 
   {
+    files: ['apps/extension/**/*.ts'],
+    languageOptions: { globals: { ...globals.browser, ...globals.webextensions } },
+  },
+
+  {
     files: ['apps/web/**/*.{ts,tsx}'],
     // Includes rules-of-hooks and exhaustive-deps; eslint-plugin-react-hooks would duplicate them.
     extends: [eslintReact.configs['recommended-type-checked']],
