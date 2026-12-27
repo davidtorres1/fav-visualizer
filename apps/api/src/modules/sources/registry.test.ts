@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { SourceKind } from '@fav/shared';
 import { Value } from 'typebox/value';
 import { browserSource } from './browser.ts';
-import { canWrite, ownerOfUrl, sourceDefinitions } from './registry.ts';
+import { canWrite, ownerOfUrl, readOnlyKinds, sourceDefinitions } from './registry.ts';
 import type { SourceDefinitions } from './source-definition.ts';
 
 test('the app may change everything in a browser', () => {
@@ -12,8 +12,18 @@ test('the app may change everything in a browser', () => {
   assert.equal(canWrite('browser', 'updateTitle'), true);
 });
 
+test('the app may change nothing on X', () => {
+  assert.equal(canWrite('x', 'create'), false);
+  assert.equal(canWrite('x', 'remove'), false);
+  assert.equal(canWrite('x', 'updateTitle'), false);
+
+  assert.deepEqual(readOnlyKinds(), ['x']);
+});
+
 test('an ordinary URL has no owner, and one that a source claims does', () => {
-  assert.equal(ownerOfUrl('https://example.com/article'), null);
+  assert.equal(ownerOfUrl('example.com/article'), null);
+  assert.equal(ownerOfUrl('x.com/i/status/20'), 'x');
+  assert.equal(ownerOfUrl('x.com/jack'), null);
 
   const claimingSource = { ...browserSource, ownsUrl: (url: string) => url.startsWith('https://claimed.example/') };
 
@@ -28,8 +38,9 @@ test('every definition is registered under its own kind', () => {
   }
 });
 
-test('links saved in a browser are checked', () => {
+test('links saved in a browser are checked, and posts on X are not', () => {
   assert.equal(sourceDefinitions.browser.linkCheck, true);
+  assert.equal(sourceDefinitions.x.linkCheck, false);
 });
 
 test('a browser placement has no metadata', () => {

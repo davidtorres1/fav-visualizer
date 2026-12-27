@@ -35,6 +35,20 @@ const browserPlacement = {
   title: 'An article',
 };
 
+const xPlacement = {
+  sourceId: exampleId,
+  sourceName: 'X (@me)',
+  kind: 'x',
+  postId: '20',
+  url: 'https://x.com/jack/status/20',
+  authorHandle: 'jack',
+  authorName: 'jack',
+  text: 'just setting up my twttr',
+  postedAt: '2006-03-21T20:50:14.000Z',
+  links: ['https://example.com/a'],
+  media: [{ type: 'photo', url: 'https://pbs.twimg.com/media/a.jpg' }],
+};
+
 const minimalDetail = { ...minimalSummary, placements: [browserPlacement], tagging: { status: 'pending' } };
 
 testSchemaCases([
@@ -63,6 +77,7 @@ testSchemaCases([
     schema: BookmarkDetail,
     valid: [
       minimalDetail,
+      { ...minimalDetail, placements: [browserPlacement, xPlacement] },
       {
         ...fullSummary,
         placements: [],
@@ -78,6 +93,7 @@ testSchemaCases([
     ],
     invalid: {
       'a placement of an unknown kind': { ...minimalDetail, placements: [{ ...browserPlacement, kind: 'rss' }] },
+      'an X placement without its post': { ...minimalDetail, placements: [{ ...xPlacement, postId: undefined }] },
       'no tagging': { ...minimalDetail, tagging: undefined },
     },
   },

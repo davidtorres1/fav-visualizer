@@ -184,7 +184,9 @@ describe('GET /v1/bookmarks/:id', () => {
     assert.equal(detailResponse.statusCode, 200);
     assert.deepEqual([...Value.Errors(BookmarkDetail, bookmarkDetail)], []);
     assert.deepEqual(
-      bookmarkDetail.placements.map(({ sourceName, nodeId, folderPath }) => [sourceName, nodeId, folderPath]),
+      bookmarkDetail.placements.map((placement) =>
+        placement.kind === 'browser' ? [placement.sourceName, placement.nodeId, placement.folderPath] : placement.kind,
+      ),
       [
         ['Home Brave', '12', ['Other bookmarks']],
         ['Work Chrome', '11', ['Bookmarks bar', 'Dev']],

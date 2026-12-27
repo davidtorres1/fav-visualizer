@@ -1,5 +1,6 @@
 import { Type, type Static } from 'typebox';
 import { DateTime, PageQuery, Paginated, Title, Uuid } from '../common.ts';
+import { XId, xPostFields } from '../sources/x.ts';
 import { FolderPath, NodeId } from '../sync/nodes.ts';
 
 export const BookmarkStatus = Type.Enum(['active', 'trashed']);
@@ -55,6 +56,14 @@ export const Placement = Type.Union([
     folderPath: FolderPath,
     url: Type.String(),
     title: Title,
+  }),
+  Type.Object({
+    sourceId: Uuid,
+    sourceName: Type.String(),
+    kind: Type.Literal('x'),
+    postId: XId,
+    url: Type.String(),
+    ...xPostFields,
   }),
 ]);
 export type Placement = Static<typeof Placement>;

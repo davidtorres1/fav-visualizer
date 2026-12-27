@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
-import type { BookmarkDetail, BookmarkPage, ErrorEnvelope, Op, SourceKind } from '@fav/shared';
+import type { BookmarkDetail, BookmarkPage, ErrorEnvelope, Op } from '@fav/shared';
 import { buildTestApp } from '../../../test/helpers/app.ts';
 import { createBookmark, createDevice, createPlacement, createSession } from '../../../test/helpers/seed.ts';
 import { createSimDevice } from '../../../test/helpers/sim-device.ts';
@@ -273,7 +273,7 @@ test('emptying the trash keeps a tombstone for copies that the app cannot remove
   await createPlacement(db, { bookmarkId: trashedId, sourceId: xSource!.id, externalId: '1' });
   await createPlacement(db, { bookmarkId: activeId, sourceId: xSource!.id, externalId: '2' });
 
-  const purgedCount = await bookmarksRepo(db).purgeTrash(['x'] as string[] as SourceKind[], {
+  const purgedCount = await bookmarksRepo(db).purgeTrash(['x'], {
     trashedBefore: null,
     limit: null,
   });

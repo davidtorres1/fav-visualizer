@@ -1,10 +1,12 @@
 import type { SourceKind } from '@fav/shared';
 import { browserSource } from './browser.ts';
 import type { SourceDefinition, SourceDefinitions, SourceWriteAction } from './source-definition.ts';
+import { xSource } from './x.ts';
 
 /** The core modules ask this registry instead of checking kinds (TD §3.2). */
 export const sourceDefinitions: SourceDefinitions = {
   browser: browserSource,
+  x: xSource,
 };
 
 /** Whether the app may make this change at a source of this kind. */

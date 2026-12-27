@@ -135,7 +135,7 @@ function BookmarkFacts({ bookmark }: { bookmark: BookmarkDetail }) {
           <ul className="panel-placements">
             {placements.map((placement) => (
               <PlacementItem
-                key={`${placement.sourceId} ${placement.nodeId}`}
+                key={`${placement.sourceId} ${placement.kind === 'browser' ? placement.nodeId : placement.postId}`}
                 placement={placement}
                 bookmark={bookmark}
               />
@@ -160,6 +160,14 @@ function PageProblem({ content: { blocked, fetchError } }: { content: NonNullabl
 
 /** One copy. Its title and address only show when they differ from the bookmark's. */
 function PlacementItem({ placement, bookmark }: { placement: Placement; bookmark: BookmarkDetail }) {
+  if (placement.kind === 'x') {
+    return (
+      <li>
+        <p className="panel-source">{placement.sourceName}</p>
+      </li>
+    );
+  }
+
   const { sourceName, folderPath, title, url } = placement;
 
   return (
