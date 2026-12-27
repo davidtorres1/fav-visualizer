@@ -1,0 +1,172 @@
+.search-page {
+  display: grid;
+  gap: 1rem 2.5rem;
+  max-width: 55rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+
+.search-main {
+  min-width: 0;
+}
+
+.search-box {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: block;
+  /* Covers the rows that scroll under it. */
+  margin: 0 -0.5rem;
+  padding: 0.5rem 0.5rem 1rem;
+  background: linear-gradient(var(--paper) calc(100% - 0.75rem), transparent);
+}
+
+.search-box .text-input {
+  padding: 0.75rem 3rem 0.75rem 1rem;
+  font-size: 1.25rem;
+}
+
+.search-box kbd {
+  position: absolute;
+  top: 1.375rem;
+  right: 1.375rem;
+  padding: 0 0.4375rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-soft);
+  font: 500 0.875rem/1.5 var(--font-code);
+}
+
+/* The browser's own clear button takes its place. */
+.search-box .text-input:not(:placeholder-shown) + kbd,
+.search-box .text-input:focus + kbd {
+  display: none;
+}
+
+.search-box .text-input:not(:placeholder-shown) {
+  padding-right: 1rem;
+}
+
+.search-problem {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.search-empty {
+  max-width: 34rem;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+/* Results of the previous search, while the new ones are on their way. */
+.is-outdated {
+  opacity: 0.6;
+  transition: opacity 0.15s 0.2s;
+}
+
+.bookmark-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.bookmark-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 0.75rem 1rem;
+}
+
+.bookmark-row + .bookmark-row {
+  border-top: 1px solid var(--line);
+}
+
+/* The ribbon marks the row you are on. */
+.bookmark-row:hover,
+.bookmark-row:focus-within {
+  box-shadow: inset 3px 0 var(--ribbon);
+}
+
+.bookmark-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.bookmark-text {
+  min-width: 0;
+}
+
+.bookmark-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  /* Right-to-left titles keep their punctuation in place. */
+  unicode-bidi: plaintext;
+  text-align: left;
+  /* The search box covers the top. */
+  scroll-margin: 7rem 0 2.5rem;
+}
+
+/* The whole row opens the bookmark. */
+.bookmark-title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.bookmark-title:focus-visible {
+  outline: none;
+}
+
+.bookmark-title:focus-visible::after {
+  outline: 2px solid var(--ribbon);
+  outline-offset: -2px;
+}
+
+.bookmark-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.875rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.load-more {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 1.5rem 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-outdated {
+    transition: none;
+  }
+}
+
+/* The titles need the room. */
+@media (max-width: 30rem) {
+  .bookmark-icon {
+    display: none;
+  }
+}

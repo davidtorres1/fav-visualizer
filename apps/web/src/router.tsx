@@ -4,7 +4,7 @@ import { RouteErrorBoundary } from './components/ErrorBoundary.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
 import { RequireAuth } from './features/auth/RequireAuth.tsx';
 import { DevicesPage } from './features/devices/DevicesPage.tsx';
-import { HomePage } from './features/home/HomePage.tsx';
+import { SearchPage } from './features/search/SearchPage.tsx';
 
 function RouteOutlet() {
   return (
@@ -41,7 +41,7 @@ export function createAppRoutes(extraRoutes: RouteObject[] = []): RouteObject[] 
                   // Its own boundary, so the header stays when a page fails.
                   element: <RouteOutlet />,
                   children: [
-                    { index: true, element: <HomePage /> },
+                    { index: true, element: <SearchPage /> },
                     { path: 'devices', element: <DevicesPage /> },
                     ...extraRoutes,
                     { path: '*', element: <NotFoundPage /> },

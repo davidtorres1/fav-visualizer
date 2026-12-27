@@ -1,7 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router';
 import { useLogout } from '../features/auth/useMe.ts';
 
-/** What every page behind the login shares. Navigation joins it in task 3.5. */
+/** What every page behind the login shares. Pages join the navigation as they're built. */
 export function AppShell() {
   const logoutMutation = useLogout();
 
@@ -12,6 +12,9 @@ export function AppShell() {
           fav-visualizer
         </Link>
         <nav className="app-nav" aria-label="Main">
+          <NavLink to="/" end>
+            Search
+          </NavLink>
           <NavLink to="/devices">Browsers</NavLink>
         </nav>
         {logoutMutation.isError && (

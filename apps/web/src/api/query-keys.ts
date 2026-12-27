@@ -5,5 +5,8 @@
 export const queryKeys = {
   isLoggedIn: ['is-logged-in'] as const,
   devices: ['devices'] as const,
-  serverHealth: ['server-health'] as const,
+  /** Every list of bookmarks. */
+  bookmarkLists: ['bookmark-list'] as const,
+  bookmarkList: (listQuery: object) => ['bookmark-list', listQuery] as const,
+  folders: ['folders'] as const,
 };

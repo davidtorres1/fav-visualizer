@@ -1,9 +1,23 @@
+import { useQuery } from '@tanstack/react-query';
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { errorResponse, mswServer } from '../../test/msw.ts';
 import { renderApp } from '../../test/render-app.tsx';
+import { apiFetch } from '../api/client.ts';
+
+function ProbePage() {
+  const probeQuery = useQuery({
+    queryKey: ['probe'],
+    queryFn: () => apiFetch<{ status: string }>('/v1/probe'),
+    throwOnError: true,
+  });
+
+  return <p>{probeQuery.isSuccess ? 'Connected to the server.' : 'Connecting…'}</p>;
+}
+
+const renderProbePage = () => renderApp('/probe', { extraRoutes: [{ path: 'probe', element: <ProbePage /> }] });
 
 beforeEach(() => {
   // React and the boundary both log a caught error.
@@ -13,16 +27,16 @@ beforeEach(() => {
 });
 
 test('a failed page shows the request id, and "Try again" loads it', async () => {
-  mswServer.use(http.get('/healthz', () => errorResponse('UNAVAILABLE', { message: 'The database is down.' })));
+  mswServer.use(http.get('/v1/probe', () => errorResponse('UNAVAILABLE', { message: 'The database is down.' })));
 
-  renderApp();
+  renderProbePage();
 
   const errorNotice = await screen.findByRole('alert');
 
   expect(errorNotice).toHaveTextContent('The database is down.');
   expect(errorNotice).toHaveTextContent('req-test');
 
-  mswServer.use(http.get('/healthz', () => HttpResponse.json({ status: 'ok' })));
+  mswServer.use(http.get('/v1/probe', () => HttpResponse.json({ status: 'ok' })));
 
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
@@ -31,9 +45,9 @@ test('a failed page shows the request id, and "Try again" loads it', async () =>
 });
 
 test('leaving a failed page clears its error', async () => {
-  mswServer.use(http.get('/healthz', () => errorResponse('UNAVAILABLE')));
+  mswServer.use(http.get('/v1/probe', () => errorResponse('UNAVAILABLE')));
 
-  const { memoryRouter } = renderApp();
+  const { memoryRouter } = renderProbePage();
 
   await screen.findByRole('alert');
 

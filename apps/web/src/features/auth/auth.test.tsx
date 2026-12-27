@@ -33,6 +33,9 @@ function mockAuthApi({ hasSession }: { hasSession: boolean }) {
 
       return new HttpResponse(null, { status: 204 });
     }),
+    // The start page.
+    http.get('/v1/bookmarks', () => HttpResponse.json({ items: [], nextCursor: null })),
+    http.get('/v1/folders', () => HttpResponse.json({ sources: [] })),
     http.get('/v1/secrets', () =>
       authState.hasSession ? HttpResponse.json({ secret: 'private thing' }) : errorResponse('UNAUTHENTICATED'),
     ),
@@ -168,11 +171,10 @@ test('logging out clears what was loaded and returns to the login page', async (
 
 test('visiting /login with a session goes to the start page', async () => {
   mockAuthApi({ hasSession: true });
-  mswServer.use(http.get('/healthz', () => HttpResponse.json({ status: 'ok' })));
 
   const { memoryRouter } = renderSecretPage('/login');
 
-  await screen.findByText('Connected to the server.');
+  await screen.findByRole('searchbox');
 
   expect(memoryRouter.state.location.pathname).toBe('/');
 });

@@ -1,0 +1,85 @@
+import type { BookmarkSummary } from '@fav/shared';
+import type { KeyboardEvent, RefObject } from 'react';
+
+interface BookmarkListProps {
+  listRef: RefObject<HTMLUListElement | null>;
+  bookmarks: BookmarkSummary[];
+  /** Undefined until they're loaded. */
+  sourceNames: Map<string, string> | undefined;
+  /** The up arrow on the first row goes back to the search box. */
+  onLeaveTop: () => void;
+}
+
+/** The rows. The arrow keys move between them and Enter opens the page, as on any link. */
+export function BookmarkList({
+  listRef,
+  bookmarks,
+  sourceNames,
+  onLeaveTop,
+}: BookmarkListProps) {
+  const moveOnArrow = (keyEvent: KeyboardEvent<HTMLUListElement>) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[keyEvent.key];
+
+    if (step === undefined) {
+      return;
+    }
+
+    const rowLinks = [...keyEvent.currentTarget.querySelectorAll<HTMLAnchorElement>('.bookmark-title')];
+
+    const currentIndex = rowLinks.findIndex((rowLink) => rowLink === document.activeElement);
+
+    if (currentIndex === -1) {
+      return;
+    }
+
+    keyEvent.preventDefault();
+
+    if (currentIndex + step < 0) {
+      onLeaveTop();
+
+      return;
+    }
+
+    rowLinks[currentIndex + step]?.focus();
+  };
+
+  return (
+    <ul ref={listRef} className="bookmark-list" aria-label="Bookmarks" onKeyDown={moveOnArrow}>
+      {bookmarks.map((bookmark) => (
+        <BookmarkRow
+          key={bookmark.id}
+          bookmark={bookmark}
+          sourceNames={sourceNames}
+        />
+      ))}
+    </ul>
+  );
+}
+
+interface BookmarkRowProps {
+  bookmark: BookmarkSummary;
+  sourceNames: Map<string, string> | undefined;
+}
+
+function BookmarkRow({ bookmark, sourceNames }: BookmarkRowProps) {
+  const { url, title, domain, sourceIds } = bookmark;
+
+  const browserNames = sourceIds.flatMap((sourceId) => sourceNames?.get(sourceId) ?? []);
+
+  return (
+    <li className="bookmark-row">
+      <span className="bookmark-icon" aria-hidden="true">
+        {domain.charAt(0).toUpperCase()}
+      </span>
+      <div className="bookmark-text">
+        <a className="bookmark-title" href={url} target="_blank" rel="noreferrer">
+          {title.trim() || url}
+        </a>
+        <p className="bookmark-detail">
+          <span className="bookmark-domain">{domain}</span>
+          {browserNames.length > 0 && <span className="bookmark-sources">{browserNames.join(', ')}</span>}
+        </p>
+      </div>
+    </li>
+  );
+}
