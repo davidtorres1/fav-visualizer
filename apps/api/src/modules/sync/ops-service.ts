@@ -144,9 +144,9 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
 
     const createdNodeId = cleanText(nodeId);
 
-    const bookmarkStatus = await repo.findBookmarkStatus(bookmarkId);
+    const bookmark = await repo.findBookmark(bookmarkId);
 
-    if (bookmarkStatus !== null) {
+    if (bookmark) {
       await repo.insertCreatedPlacement({
         id: newId(),
         sourceId,
@@ -160,8 +160,15 @@ export function createOpsService({ db, clock }: OpsServiceDeps) {
     }
 
     // Deleted in the app while the op was on its way.
-    if (bookmarkStatus !== 'active') {
+    if (bookmark?.status !== 'active') {
       await repo.insertRemoveOp(deviceId, bookmarkId, createdNodeId);
+
+      return;
+    }
+
+    // Renamed meanwhile: there was no copy yet to rename.
+    if (bookmark.title !== payload.title) {
+      await repo.insertUpdateOp(deviceId, bookmarkId, createdNodeId, bookmark.title);
     }
   }
 }

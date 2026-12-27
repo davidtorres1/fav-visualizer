@@ -1,9 +1,11 @@
 import {
+  normalizeUrl,
   registrableDomain,
   type BookmarkDetail,
   type BookmarkListQuery,
   type BookmarkPage,
   type BookmarkSummary,
+  type CreateBookmarkRequest,
   type FolderTrees,
 } from '@fav/shared';
 import type { Db, DbPool } from '../../db/client.ts';
@@ -25,10 +27,15 @@ const MAX_SEARCH_WORDS = 10;
 
 const DEFAULT_PAGE_SIZE = 50;
 
+const MAX_TITLE_LENGTH = 1_000;
+
+/** Encoding makes some addresses longer than what was typed. */
+const MAX_URL_LENGTH = 4_096;
+
 export interface BookmarksServiceDeps {
   db: DbPool;
   clock: Clock;
-  opsService: Pick<OpsService, 'enqueueRemoveOps' | 'enqueueRestoreOps'>;
+  opsService: Pick<OpsService, 'enqueueCreateOps' | 'enqueueRemoveOps' | 'enqueueRestoreOps' | 'enqueueUpdateOps'>;
 }
 
 export type BookmarksService = ReturnType<typeof createBookmarksService>;
@@ -71,6 +78,27 @@ export function createBookmarksService({ db, clock, opsService }: BookmarksServi
     });
   }
 
+  /** Adds bookmarks for URLs seen for the first time. Returns their ids by normalized URL. */
+  async function createFromSource(transaction: Db, incomingBookmarks: IncomingBookmark[]): Promise<Map<string, string>> {
+    const currentTime = clock.now();
+
+    const newBookmarks = incomingBookmarks.map(({ normalizedUrl, url, title, addedAt }) => ({
+      id: newId(),
+      normalizedUrl,
+      url,
+      title,
+      // normalizeUrl accepted the URL, so it has a host.
+      domain: registrableDomain(url)!,
+      // The date the user saved it, unless the browser's clock runs ahead.
+      createdAt: addedAt < currentTime ? addedAt : currentTime,
+      updatedAt: currentTime,
+    }));
+
+    await bookmarksRepo(transaction).insertMany(newBookmarks);
+
+    return new Map(newBookmarks.map((newBookmark) => [newBookmark.normalizedUrl, newBookmark.id]));
+  }
+
   async function getDetail(bookmarkId: string): Promise<BookmarkDetail> {
     const repo = bookmarksRepo(db);
 
@@ -102,6 +130,68 @@ export function createBookmarksService({ db, clock, opsService }: BookmarksServi
 
   return {
     getDetail,
+
+    createFromSource,
+
+    /** Adds a bookmark, and puts it in the fav-visualizer folder of every browser. */
+    async createOne({ url: typedUrl, title: typedTitle }: CreateBookmarkRequest): Promise<BookmarkDetail> {
+      const { normalizedUrl, url } = parseTypedUrl(typedUrl);
+
+      const title = typedTitle === undefined ? url.slice(0, MAX_TITLE_LENGTH) : cleanText(typedTitle).trim();
+
+      const newBookmarkId = await writeAlone(async (transaction) => {
+        const [existingBookmark] = await bookmarksRepo(transaction).findStatesByUrl([normalizedUrl]);
+
+        if (existingBookmark) {
+          throw new AppError('BOOKMARK_EXISTS', 409, 'You already have a bookmark with this URL.', {
+            existingId: existingBookmark.id,
+            status: existingBookmark.status,
+          });
+        }
+
+        const newBookmarkIds = await createFromSource(transaction, [
+          { normalizedUrl, url, title, addedAt: clock.now() },
+        ]);
+
+        const bookmarkId = newBookmarkIds.get(normalizedUrl)!;
+
+        await opsService.enqueueCreateOps(transaction, { id: bookmarkId, url, title });
+
+        return bookmarkId;
+      });
+
+      return getDetail(newBookmarkId);
+    },
+
+    /** Changes the title, also in every browser. */
+    async editTitle(bookmarkId: string, typedTitle: string): Promise<BookmarkDetail> {
+      const newTitle = cleanText(typedTitle).trim();
+
+      await writeAlone(async (transaction) => {
+        const repo = bookmarksRepo(transaction);
+
+        const detailRow = await repo.findDetail(bookmarkId);
+
+        if (!detailRow) {
+          throw bookmarkNotFound();
+        }
+
+        if (detailRow.title === newTitle) {
+          return;
+        }
+
+        const currentTime = clock.now();
+
+        await repo.setTitle(bookmarkId, newTitle, currentTime, currentTime);
+
+        // The copies of a trashed one are on their way out.
+        if (detailRow.status === 'active') {
+          await opsService.enqueueUpdateOps(transaction, bookmarkId, newTitle);
+        }
+      });
+
+      return getDetail(bookmarkId);
+    },
 
     /** Deleting one that is in the trash already changes nothing. */
     async deleteOne(bookmarkId: string): Promise<void> {
@@ -175,27 +265,6 @@ export function createBookmarksService({ db, clock, opsService }: BookmarksServi
       return new Map(bookmarkStates.map((bookmarkState) => [bookmarkState.normalizedUrl, bookmarkState]));
     },
 
-    /** Adds bookmarks for URLs seen for the first time. Returns their ids by normalized URL. */
-    async createFromSource(transaction: Db, incomingBookmarks: IncomingBookmark[]): Promise<Map<string, string>> {
-      const currentTime = clock.now();
-
-      const newBookmarks = incomingBookmarks.map(({ normalizedUrl, url, title, addedAt }) => ({
-        id: newId(),
-        normalizedUrl,
-        url,
-        title,
-        // normalizeUrl accepted the URL, so it has a host.
-        domain: registrableDomain(url)!,
-        // The date the user saved it, unless the browser's clock runs ahead.
-        createdAt: addedAt < currentTime ? addedAt : currentTime,
-        updatedAt: currentTime,
-      }));
-
-      await bookmarksRepo(transaction).insertMany(newBookmarks);
-
-      return new Map(newBookmarks.map((newBookmark) => [newBookmark.normalizedUrl, newBookmark.id]));
-    },
-
     async setTitleFromSource(transaction: Db, bookmarkId: string, title: string, editedAt: Date) {
       const currentTime = clock.now();
 
@@ -218,6 +287,19 @@ export function createBookmarksService({ db, clock, opsService }: BookmarksServi
       await bookmarksRepo(transaction).restore(bookmarkIds, clock.now());
     },
   };
+}
+
+function parseTypedUrl(typedUrl: string): { normalizedUrl: string; url: string } {
+  const normalizedResult = normalizeUrl(typedUrl);
+
+  // As a browser would store it: that's what the copies will have.
+  const url = URL.parse(typedUrl.trim())?.href;
+
+  if (!normalizedResult.ok || url === undefined || url.length > MAX_URL_LENGTH) {
+    throw new AppError('INVALID_URL', 422, 'This isn’t a web address. It should start with http:// or https://.');
+  }
+
+  return { normalizedUrl: normalizedResult.key, url };
 }
 
 function bookmarkNotFound() {

@@ -122,6 +122,28 @@ export type BookmarkListQuery = Static<typeof BookmarkListQuery>;
 export const BookmarkPage = Paginated(BookmarkSummary);
 export type BookmarkPage = Static<typeof BookmarkPage>;
 
+/** A title someone typed. At least one character has to show. */
+export const TypedTitle = Type.String({ maxLength: 1000, pattern: '[^\\s\\u0000]' });
+export type TypedTitle = Static<typeof TypedTitle>;
+
+/** `POST /v1/bookmarks`. */
+export const CreateBookmarkRequest = Type.Object(
+  {
+    // Not `HttpUrl`, which refuses typed addresses that browsers accept, such as
+    // those with accents. The service checks it, for `INVALID_URL`.
+    url: Type.String({ minLength: 1, maxLength: 4096 }),
+    /** By default, the URL. */
+    title: Type.Optional(TypedTitle),
+    tags: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 100 }), { maxItems: 50 })),
+  },
+  { additionalProperties: false },
+);
+export type CreateBookmarkRequest = Static<typeof CreateBookmarkRequest>;
+
+/** `PATCH /v1/bookmarks/:id`. */
+export const UpdateBookmarkRequest = Type.Object({ title: TypedTitle }, { additionalProperties: false });
+export type UpdateBookmarkRequest = Static<typeof UpdateBookmarkRequest>;
+
 /** `POST /v1/bookmarks/bulk-delete`. */
 export const BulkDeleteRequest = Type.Object(
   { ids: Type.Array(Uuid, { minItems: 1, maxItems: 500 }) },

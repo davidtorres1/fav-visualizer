@@ -57,6 +57,13 @@ export function opsRepo(db: Db) {
         )`;
     },
 
+    /** For one node. */
+    async insertUpdateOp(deviceId: string, bookmarkId: string, nodeId: string, title: string) {
+      await db`
+        insert into sync_ops (device_id, type, bookmark_id, payload)
+        values (${deviceId}, 'update', ${bookmarkId}, ${db.json({ nodeId, title })})`;
+    },
+
     async insertCreateOp(deviceId: string, bookmarkId: string, payload: OpPayload) {
       await db`
         insert into sync_ops (device_id, type, bookmark_id, payload)
@@ -152,11 +159,11 @@ export function opsRepo(db: Db) {
     },
 
     /** Null when the bookmark is gone for good. */
-    async findBookmarkStatus(bookmarkId: string): Promise<'active' | 'trashed' | null> {
-      const [bookmark] = await db<{ status: 'active' | 'trashed' }[]>`
-        select status from bookmarks where id = ${bookmarkId}`;
+    async findBookmark(bookmarkId: string): Promise<{ status: 'active' | 'trashed'; title: string } | null> {
+      const [bookmark] = await db<{ status: 'active' | 'trashed'; title: string }[]>`
+        select status, title from bookmarks where id = ${bookmarkId}`;
 
-      return bookmark?.status ?? null;
+      return bookmark ?? null;
     },
 
     /**

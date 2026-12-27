@@ -131,12 +131,16 @@ describe('deleting', () => {
   test('is undone when the ops cannot be stored', async () => {
     const bookmarkId = await createBookmark(db);
 
+    const failToQueue = () => Promise.reject(new Error('No ops'));
+
     const failingService = createBookmarksService({
       db,
       clock,
       opsService: {
-        enqueueRemoveOps: () => Promise.reject(new Error('No ops')),
-        enqueueRestoreOps: () => Promise.reject(new Error('No ops')),
+        enqueueCreateOps: failToQueue,
+        enqueueRemoveOps: failToQueue,
+        enqueueRestoreOps: failToQueue,
+        enqueueUpdateOps: failToQueue,
       },
     });
 
