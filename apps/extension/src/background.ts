@@ -3,6 +3,9 @@ import { onPopupRequest } from './messages.ts';
 import { createConnectAttempts } from './pairing/connect-attempt.ts';
 import { connectBrowser, disconnectBrowser } from './pairing/connection.ts';
 import { createOutbox } from './storage/outbox.ts';
+import { requestSnapshot } from './storage/snapshot-request.ts';
+import { startAlarms } from './sync/alarms.ts';
+import { createSyncEngine } from './sync/sync-engine.ts';
 
 // Listeners go here, at the top level of `main`: Chrome restarts the worker for
 // an event and only delivers it to listeners registered right away.
@@ -14,9 +17,30 @@ export default defineBackground(() => {
 
   const connectAttempts = createConnectAttempts();
 
-  onPopupRequest((popupRequest) =>
-    popupRequest.type === 'connect'
-      ? connectAttempts.run(() => connectBrowser(popupRequest, outbox))
-      : disconnectBrowser(outbox),
-  );
+  const syncEngine = createSyncEngine();
+
+  const sendNewSnapshot = async () => {
+    await requestSnapshot().catch((storageError: unknown) => {
+      console.warn('A snapshot could not be asked for; the next daily one makes up for it.', storageError);
+    });
+
+    await syncEngine.sync();
+  };
+
+  onPopupRequest(async (popupRequest) => {
+    if (popupRequest.type === 'disconnect') {
+      await disconnectBrowser({ outbox, syncEngine });
+
+      return;
+    }
+
+    await connectAttempts.run(() => connectBrowser(popupRequest, { outbox, syncEngine }));
+
+    // The popup shows the connection without waiting for the first snapshot.
+    void syncEngine.sync();
+  });
+
+  startAlarms({ onSync: () => syncEngine.sync(), onDailySnapshot: sendNewSnapshot });
+
+  chrome.bookmarks.onImportEnded.addListener(() => void sendNewSnapshot());
 });

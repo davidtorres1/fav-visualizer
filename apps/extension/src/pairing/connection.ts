@@ -2,11 +2,22 @@ import { pairBrowser } from '../api/client.ts';
 import { storedOpCursor } from '../storage/op-cursor.ts';
 import type { Outbox } from '../storage/outbox.ts';
 import { storedPairing } from '../storage/pairing.ts';
-import { storedSnapshotRequest, storedSyncStatus } from '../storage/sync-state.ts';
+import { forgetSnapshotRequests, requestSnapshot } from '../storage/snapshot-request.ts';
+import { storedSyncStatus } from '../storage/sync-state.ts';
+import { forgetSnapshotProgress } from '../sync/snapshot.ts';
+import type { SyncEngine } from '../sync/sync-engine.ts';
 import { detectBrowser } from './detect-browser.ts';
 
+export interface ConnectionDeps {
+  outbox: Outbox;
+  syncEngine: SyncEngine;
+}
+
 /** Trades the code for a token, and asks for a snapshot of every bookmark. */
-export async function connectBrowser({ code, name }: { code: string; name: string }, outbox: Outbox): Promise<void> {
+export async function connectBrowser(
+  { code, name }: { code: string; name: string },
+  { outbox, syncEngine }: ConnectionDeps,
+): Promise<void> {
   const { deviceId, token } = await pairBrowser({
     code,
     name,
@@ -14,24 +25,30 @@ export async function connectBrowser({ code, name }: { code: string; name: strin
     extensionVersion: chrome.runtime.getManifest().version,
   });
 
-  // To the server this is a new device, so nothing from an earlier pairing counts.
-  await forgetSyncState(outbox);
+  // Alone, so that a sync for an earlier pairing can't write its progress after this.
+  await syncEngine.runAlone(async () => {
+    // To the server this is a new device, so nothing from an earlier pairing counts.
+    await forgetSyncState(outbox);
 
-  await storedSnapshotRequest.set(true);
+    await requestSnapshot();
 
-  // Last, because it's what starts the sync.
-  await storedPairing.set({ status: 'paired', deviceId, token });
+    // Last, because it's what starts the sync.
+    await storedPairing.set({ status: 'paired', deviceId, token });
+  });
 }
 
 /** Stops syncing. The server only learns of it in the web app, where the browser can be disconnected. */
-export async function disconnectBrowser(outbox: Outbox): Promise<void> {
+export async function disconnectBrowser({ outbox, syncEngine }: ConnectionDeps): Promise<void> {
+  // Right away: a sync that is running can't send anything after this.
   await storedPairing.clear();
 
-  await forgetSyncState(outbox);
+  await syncEngine.runAlone(() => forgetSyncState(outbox));
 }
 
 async function forgetSyncState(outbox: Outbox): Promise<void> {
   await outbox.clear();
 
-  await Promise.all([storedOpCursor.clear(), storedSnapshotRequest.clear(), storedSyncStatus.clear()]);
+  await forgetSnapshotProgress();
+
+  await Promise.all([storedOpCursor.clear(), forgetSnapshotRequests(), storedSyncStatus.clear()]);
 }

@@ -423,7 +423,7 @@ Anything not in the map is rethrown and becomes `INTERNAL` (§7).
 Conventions:
 - All routes are under `/v1`, and bodies are JSON.
 - **Web app** authenticates with a session cookie (`SameSite=Lax`, `Secure`, `httpOnly`). It's served from the same origin as the API, so no CORS is needed.
-- **Extension** authenticates with `Authorization: Bearer <device token>`. Its `host_permissions` include the API origin, which is set at build time (`WXT_API_ORIGIN`). There is no runtime server setting.
+- **Extension** authenticates with `Authorization: Bearer <device token>`. Its permissions are `bookmarks`, `storage`, `unlimitedStorage` (a large snapshot plus changes made offline can pass the 10 MB limit) and `alarms`. Its `host_permissions` include the API origin, which is set at build time (`WXT_API_ORIGIN`). There is no runtime server setting.
 - **List endpoints** use cursor pagination: `?cursor=&limit=` (default 50, max 200) → `{ items, nextCursor }`.
 - **Errors** use the shared envelope (§7).
 

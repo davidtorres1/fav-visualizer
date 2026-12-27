@@ -391,7 +391,7 @@ flowchart LR
 - **Objective:** WXT project with the MV3 manifest and an in-memory fake of the Chrome APIs it uses (TD §8 "Extension").
 - **Files affected:** `apps/extension/{wxt.config.ts,vitest.config.ts}`, `apps/extension/src/background.ts`, `apps/extension/src/popup/index.html`, `apps/extension/test/fake-chrome/{bookmarks.ts,storage.ts,alarms.ts,index.ts}`, tests for the fake.
 - **Dependencies:** 1.2, 1.3
-- **Expected outcome:** Manifest permissions: `bookmarks`, `storage`, `alarms`; `host_permissions` only for the API origin (`WXT_API_ORIGIN`, set at build time). No content scripts. The fake `chrome.bookmarks` keeps a tree and fires `onCreated`/`onChanged`/`onMoved`/`onRemoved`/`onImportEnded` with Chrome's payload shapes.
+- **Expected outcome:** Manifest permissions: `bookmarks`, `storage`, `alarms` (and `unlimitedStorage` since 2.11); `host_permissions` only for the API origin (`WXT_API_ORIGIN`, set at build time). No content scripts. The fake `chrome.bookmarks` keeps a tree and fires `onCreated`/`onChanged`/`onMoved`/`onRemoved`/`onImportEnded` with Chrome's payload shapes.
 - **Verification criteria:** `pnpm --filter @fav/extension build` produces a loadable unpacked extension (manual: load it in Chrome, no errors on `chrome://extensions`). Fake tests: `remove` on a folder fires one `onRemoved` for the folder (like Chrome), `move` fires `onMoved` with old and new parent.
 
 #### 2.9 Extension storage and API client
