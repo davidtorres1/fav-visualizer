@@ -20,6 +20,7 @@ import { createDevicesService } from './modules/devices/service.ts';
 import { healthRoutes } from './modules/health/routes.ts';
 import { syncRoutes } from './modules/sync/routes.ts';
 import { createSyncService } from './modules/sync/service.ts';
+import { createSnapshotService } from './modules/sync/snapshot.ts';
 import { authPlugin } from './plugins/auth.ts';
 import { dbPlugin } from './plugins/db.ts';
 import { errorHandlerPlugin, handleRouterError } from './plugins/error-handler.ts';
@@ -88,6 +89,8 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   const syncService = createSyncService({ ...appDeps, bookmarksService });
 
+  const snapshotService = createSnapshotService({ ...appDeps, bookmarksService });
+
   await app.register(authPlugin, { authService, devicesService });
 
   await app.register(healthRoutes);
@@ -96,7 +99,7 @@ export async function buildApp(appDeps: AppDeps, { extraRoutes }: BuildAppOption
 
   await app.register(devicesRoutes, { devicesService });
 
-  await app.register(syncRoutes, { syncService });
+  await app.register(syncRoutes, { syncService, snapshotService });
 
   if (extraRoutes) {
     await app.register(extraRoutes);

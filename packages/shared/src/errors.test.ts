@@ -23,6 +23,7 @@ describe('error catalog', () => {
         UNAUTHENTICATED: 401,
         INVALID_CREDENTIALS: 401,
         DEVICE_REVOKED: 401,
+        SNAPSHOT_INCOMPLETE: 409,
         NOT_FOUND: 404,
         BOOKMARK_EXISTS: 409,
         TAG_EXISTS: 409,

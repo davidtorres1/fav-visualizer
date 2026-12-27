@@ -5,9 +5,9 @@ import { lockBookmarkWrites } from '../../db/locks.ts';
 import { AppError } from '../../lib/app-error.ts';
 import { cleanText } from '../../lib/clean-text.ts';
 import type { Clock } from '../../lib/clock.ts';
-import { newId } from '../../lib/ids.ts';
 import type { BookmarksService } from '../bookmarks/service.ts';
-import { decideAfterRemoval, decideEvent, decideTitle } from './conflicts.ts';
+import { decideTitle } from './conflicts.ts';
+import { createCopyWriter } from './copy-writer.ts';
 import { syncRepo, type BrowserCopy, type PlacementRow } from './repo.ts';
 
 type EventOfType<EventType extends SyncEvent['type']> = Extract<SyncEvent, { type: EventType }>;
@@ -66,6 +66,8 @@ export function createSyncService({ db, clock, bookmarksService }: SyncServiceDe
   /** Applies events of one browser inside one transaction. */
   function createEventApplier(transaction: Db, sourceId: string) {
     const repo = syncRepo(transaction);
+
+    const copyWriter = createCopyWriter(transaction, sourceId, { clock, bookmarksService });
 
     return {
       async apply(syncEvent: SyncEvent) {
@@ -131,11 +133,7 @@ export function createSyncService({ db, clock, bookmarksService }: SyncServiceDe
 
       if (!isSameBookmark(newUrl, knownPlacement.url)) {
         // For the new URL, this is the moment the user saved it.
-        await placeCopy(
-          { ...knownPlacement, nodeId: cleanText(changedEvent.nodeId), url: newUrl, title: newTitle },
-          occurredAt,
-          knownPlacement,
-        );
+        await placeCopy({ ...knownPlacement, url: newUrl, title: newTitle }, occurredAt, knownPlacement);
 
         return;
       }
@@ -149,10 +147,7 @@ export function createSyncService({ db, clock, bookmarksService }: SyncServiceDe
       }
     }
 
-    /**
-     * Records a browser's copy and links it to the bookmark of its URL, adding
-     * or restoring that bookmark when the rules say so.
-     */
+    /** Records a browser's copy, or drops it when its URL isn't one this tool manages. */
     async function placeCopy(browserCopy: BrowserCopy, savedAt: Date, knownPlacement: PlacementRow | null) {
       const normalizedUrl = normalizeUrl(browserCopy.url);
 
@@ -165,42 +160,17 @@ export function createSyncService({ db, clock, bookmarksService }: SyncServiceDe
         return;
       }
 
-      const existingBookmark = await bookmarksService.findStateByUrl(transaction, normalizedUrl.key);
+      await copyWriter.placeCopies([{ browserCopy, normalizedUrl: normalizedUrl.key, savedAt }]);
 
-      const eventDecision = decideEvent({ type: 'created', dateAdded: savedAt }, existingBookmark);
-
-      if (existingBookmark && eventDecision === 'restore') {
-        await bookmarksService.restoreFromSource(transaction, existingBookmark.id);
-      }
-
-      const bookmarkId =
-        existingBookmark?.id ??
-        (await bookmarksService.createFromSource(transaction, {
-          normalizedUrl: normalizedUrl.key,
-          url: browserCopy.url,
-          title: browserCopy.title,
-          addedAt: savedAt,
-        }));
-
-      // Also when the decision is `ignore`: the bookmark stays in the trash, but
-      // the browser does have this copy, and the server should know.
-      await repo.upsertPlacement(newId(), sourceId, bookmarkId, browserCopy, clock.now());
-
-      if (knownPlacement && knownPlacement.bookmarkId !== bookmarkId) {
-        await trashIfOrphaned(knownPlacement.bookmarkId);
+      if (knownPlacement && knownPlacement.normalizedUrl !== normalizedUrl.key) {
+        await copyWriter.trashOrphans([knownPlacement.bookmarkId]);
       }
     }
 
     async function removePlacement(knownPlacement: PlacementRow) {
-      await repo.deletePlacement(knownPlacement.id);
+      await repo.deletePlacements([knownPlacement.id]);
 
-      await trashIfOrphaned(knownPlacement.bookmarkId);
-    }
-
-    async function trashIfOrphaned(bookmarkId: string) {
-      if (decideAfterRemoval(await repo.countPlacements(bookmarkId)) === 'trash') {
-        await bookmarksService.trash(transaction, [bookmarkId], 'source_removed');
-      }
+      await copyWriter.trashOrphans([knownPlacement.bookmarkId]);
     }
   }
 }

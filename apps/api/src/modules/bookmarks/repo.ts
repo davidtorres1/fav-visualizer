@@ -1,8 +1,9 @@
 import type { Db } from '../../db/client.ts';
+import { chunkList } from '../../lib/chunk-list.ts';
 
 export type TrashReason = 'user' | 'cleanup' | 'source_removed';
 
-export type BookmarkStateRow = { id: string; title: string; titleUpdatedAt: Date | null } & (
+export type BookmarkStateRow = { id: string; normalizedUrl: string } & (
   | { status: 'active'; trashedAt: null; trashReason: null }
   | { status: 'trashed'; trashedAt: Date; trashReason: TrashReason }
 );
@@ -18,24 +19,24 @@ export interface NewBookmark {
 }
 
 export function bookmarksRepo(db: Db) {
-  const stateColumns = db`id, title, title_updated_at, status, trashed_at, trash_reason`;
-
   return {
-    async findStateByUrl(normalizedUrl: string): Promise<BookmarkStateRow | null> {
+    async findStatesByUrl(normalizedUrls: string[]): Promise<BookmarkStateRow[]> {
       // By hash, which is what bookmarks_url_uq indexes.
-      const [bookmarkState] = await db<BookmarkStateRow[]>`
-        select ${stateColumns} from bookmarks where md5(normalized_url) = md5(${normalizedUrl})`;
-
-      return bookmarkState ?? null;
+      return db<BookmarkStateRow[]>`
+        select id, normalized_url, status, trashed_at, trash_reason
+        from bookmarks
+        where md5(normalized_url) in (select md5(wanted_url) from unnest(${normalizedUrls}::text[]) as wanted_url)`;
     },
 
-    async insert(newBookmark: NewBookmark) {
-      await db`
-        insert into bookmarks
-          ${db(newBookmark, 'id', 'normalizedUrl', 'url', 'title', 'domain', 'createdAt', 'updatedAt')}`;
+    async insertMany(newBookmarks: NewBookmark[]) {
+      for (const bookmarkChunk of chunkList(newBookmarks, 2_000)) {
+        await db`
+          insert into bookmarks
+            ${db(bookmarkChunk, 'id', 'normalizedUrl', 'url', 'title', 'domain', 'createdAt', 'updatedAt')}`;
+      }
     },
 
-    async setTitle(bookmarkId: string, title: string, editedAt: Date, currentTime: Date) {
+    async setTitle(bookmarkId: string, title: string, editedAt: Date | null, currentTime: Date) {
       await db`
         update bookmarks set title = ${title}, title_updated_at = ${editedAt}, updated_at = ${currentTime}
         where id = ${bookmarkId}`;
@@ -51,11 +52,11 @@ export function bookmarksRepo(db: Db) {
       return trashedRows.map((trashedRow) => trashedRow.id);
     },
 
-    async restore(bookmarkId: string, currentTime: Date) {
+    async restore(bookmarkIds: string[], currentTime: Date) {
       await db`
         update bookmarks
         set status = 'active', trashed_at = null, trash_reason = null, updated_at = ${currentTime}
-        where id = ${bookmarkId} and status = 'trashed'`;
+        where id = any(${bookmarkIds}::uuid[]) and status = 'trashed'`;
     },
   };
 }

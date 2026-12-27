@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { afterEach, describe, test } from 'node:test';
-import { setTimeout as sleepMs } from 'node:timers/promises';
 import type { ErrorEnvelope } from '@fav/shared';
 import { buildTestApp } from '../../../test/helpers/app.ts';
+import { respondAfterLockWait } from '../../../test/helpers/locked-writes.ts';
 import { createBookmark, createDevice, createSession } from '../../../test/helpers/seed.ts';
 import { createSimDevice } from '../../../test/helpers/sim-device.ts';
 import { asOwnerOf } from '../../../test/helpers/test-db.ts';
-import { lockBookmarkWrites } from '../../db/locks.ts';
 import { SESSION_COOKIE } from '../../plugins/auth.ts';
 
 const testApp = await buildTestApp();
@@ -479,33 +478,11 @@ describe('batches', () => {
   test('a browser disconnected while its batch waits is refused', async () => {
     const chrome = await pairSimDevice();
 
-    const pendingResponse = await db.begin(async (transaction) => {
-      await lockBookmarkWrites(transaction);
-
-      // Wrapped, because returning a bare promise from `begin` would wait for it here.
-      const waitingRequest = {
-        response: chrome.postEvents([chrome.created({ nodeId: '1', url: 'https://a.example' })]).then((sent) => sent),
-      };
-
-      const isWaiting = async () => {
-        const [waitingLocks] = await db<{ count: number }[]>`
-          select count(*) from pg_locks
-          where locktype = 'advisory' and not granted
-            and database = (select oid from pg_database where datname = current_database())`;
-
-        return waitingLocks!.count > 0;
-      };
-
-      while (!(await isWaiting())) {
-        await sleepMs(5);
-      }
-
-      await db`update devices set revoked_at = ${clock.now()} where id = ${chrome.deviceId}`;
-
-      return waitingRequest;
-    });
-
-    const refusedResponse = await pendingResponse.response;
+    const refusedResponse = await respondAfterLockWait(
+      db,
+      () => chrome.postEvents([chrome.created({ nodeId: '1', url: 'https://a.example' })]),
+      () => db`update devices set revoked_at = ${clock.now()} where id = ${chrome.deviceId}`,
+    );
 
     assert.equal(refusedResponse.statusCode, 401);
     assert.equal(refusedResponse.json<ErrorEnvelope>().error.code, 'DEVICE_REVOKED');

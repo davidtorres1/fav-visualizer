@@ -153,7 +153,7 @@ Browsers are the two-way source. Read-only sources like X use the simpler flow i
 - **Echo guard.** When the extension applies a `create` op, Chrome fires `onCreated`. The extension marks that event with `originOpId`, so the backend links the new node to the op's bookmark instead of treating it as a new bookmark.
 - **Conflict rules:**
   1. **A delete from the app wins.** Once a bookmark is trashed, `changed` / `moved` events for its placements are ignored. Its `remove` ops are still delivered.
-  2. **Re-adding a URL restores it.** A source adding a trashed bookmark's URL again takes it out of the trash: a browser `created` event with `dateAdded > trashed_at`, or a post that a read-only source didn't have before. A bookmark trashed by rule 3 (`source_removed`) comes back for any `created` event, whatever its `dateAdded`, since nobody deleted it in the app. Changing a node's URL to a trashed bookmark's URL counts as adding it at `occurredAt`. When an older copy leaves the bookmark in the trash, its placement is still recorded and gets a `remove` op, so the delete reaches that browser too.
+  2. **Re-adding a URL restores it.** A source adding a trashed bookmark's URL again takes it out of the trash: a browser `created` event with `dateAdded > trashed_at`, or a post that a read-only source didn't have before. A bookmark trashed by rule 3 (`source_removed`) comes back for any `created` event, whatever its `dateAdded`, since nobody deleted it in the app. Changing a node's URL to a trashed bookmark's URL counts as adding it at `occurredAt`, or now when only a snapshot shows the change. When an older copy leaves the bookmark in the trash, its placement is still recorded and gets a `remove` op, so the delete reaches that browser too.
   3. **Deleting in a source** removes only that placement. If no placement is left in any source, the bookmark goes to the trash (`trash_reason = source_removed`), so it's still recoverable for 30 days.
   4. **Other conflicts** (a title edited in both places) go to the newest change: the event's `occurredAt` vs. the bookmark's `title_updated_at`, the time of its last title edit in the app or in any browser. A separate column is used because `updated_at` also changes on trash, low value and tagging, which must not win a title conflict.
   5. **A `remove` op for a node that no longer exists** is acked `skipped` and counts as success.
@@ -588,6 +588,7 @@ Layers, outside in:
 | `INVALID_CREDENTIALS` | 401 | Wrong login |
 | `DEVICE_REVOKED` | 401 | Extension token revoked. The extension clears its token and shows "re-pair". |
 | `NOT_FOUND` | 404 | Resource or route not found |
+| `SNAPSHOT_INCOMPLETE` | 409 | The last part of a snapshot arrived but others are missing. The extension starts a new snapshot. |
 | `BOOKMARK_EXISTS`, `TAG_EXISTS` | 409 | Uniqueness conflicts, with `existingId` |
 | `INVALID_URL`, `TAG_LIMIT_EXCEEDED`, `TAG_BLOCKED`, `INVALID_MERGE` | 422 | Domain rule violations |
 | `RATE_LIMITED` | 429 | `@fastify/rate-limit`, with a `Retry-After` header |
