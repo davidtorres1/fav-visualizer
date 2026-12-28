@@ -1,5 +1,5 @@
 import type { BookmarkDetail } from '@fav/shared';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -371,4 +371,45 @@ test('when the mark cannot be saved, says so and shows the old one', async () =>
 
   expect(await screen.findByText(/Couldn’t change the mark/)).toBeInTheDocument();
   expect(markCheckbox).not.toBeChecked();
+});
+
+test('a click beside the panel closes it, but not one that starts or ends inside', async () => {
+  const { memoryRouter } = renderApp('/?id=bookmark-1&q=guide');
+
+  const panel = await screen.findByRole('dialog', { name: 'Ops guide' });
+
+  vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(new DOMRect(500, 0, 300, 600));
+
+  const outside = { target: panel, coords: { clientX: 100, clientY: 100 } };
+
+  const panelPadding = { target: panel, coords: { clientX: 505, clientY: 100 } };
+
+  const panelTitle = { target: screen.getByRole('heading', { name: 'Ops guide' }), coords: { clientX: 550, clientY: 50 } };
+
+  const pressAndRelease = async (pressedAt: typeof outside, releasedAt: typeof outside) => {
+    fireEvent.mouseDown(pressedAt.target, { ...pressedAt.coords, detail: 1 });
+    fireEvent.mouseUp(releasedAt.target, releasedAt.coords);
+    fireEvent.click(pressedAt.target === releasedAt.target ? releasedAt.target : panel, releasedAt.coords);
+
+    await act(async () => {});
+  };
+
+  await pressAndRelease(panelPadding, panelPadding);
+  await pressAndRelease(panelTitle, outside);
+  await pressAndRelease(outside, panelTitle);
+
+  // The rest of a double click on "Details".
+  fireEvent.mouseDown(panel, { ...outside.coords, detail: 2 });
+  fireEvent.click(panel, { ...outside.coords, detail: 2 });
+
+  expect(panel).toBeInTheDocument();
+  expect(memoryRouter.state.location.search).toBe('?id=bookmark-1&q=guide');
+
+  await pressAndRelease(outside, outside);
+
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  expect(memoryRouter.state.location.search).toBe('?q=guide');
 });
