@@ -204,6 +204,7 @@ A **source** is where bookmarks come from. Two kinds exist today:
   - the last batch of a **complete** run (`final` and `reachedEnd`) deletes the source's placements that weren't seen in the run. Bookmarks left without a placement go to the trash (`source_removed`, rule 3). An incomplete run never removes anything.
 
   Resending a batch gives the same result.
+- **Dates.** X only tells the order of the list, not when a post was saved. New posts count as saved when they're synced. Each batch of a run is dated just before what the run read so far, so the app's list keeps X's order.
 - **Read-only means read-only.** Deleting or retitling a bookmark in the app never touches X. When a bookmark that X still has is trashed, its X placement stays, so later syncs see the post as known and don't bring it back. For the same reason, the trash purge keeps those placements as **tombstones** (`bookmark_id = null`). A complete run drops tombstones for posts that are no longer on X, so saving the post again later imports it again.
 - **The X reader (extension).**
   - **Permission.** `https://x.com/*` is an optional host permission, requested from the popup when I turn the X source on. Without it, the extension can't access any website.

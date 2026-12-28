@@ -25,6 +25,12 @@ export interface SourcesServiceDeps {
   drainScheduler: Pick<DrainScheduler, 'scheduleDrain'>;
 }
 
+/** An item the server didn't have, and when it counts as saved. */
+interface NewItem {
+  placementInput: PlacementInput;
+  savedAt: Date;
+}
+
 export type SourcesService = ReturnType<typeof createSourcesService>;
 
 /** Where bookmarks come from, and the ingest that all read-only sources share (TD §3.2). */
@@ -105,7 +111,9 @@ export function createSourcesService({
           }
         }
 
-        const newBookmarkIds = await placeNewItems(transaction, sourceId, newInputs);
+        const newItems = await dateNewItems(transaction, { sourceId, runId, externalIds, newInputs, knownPlacements });
+
+        const newBookmarkIds = await placeNewItems(transaction, sourceId, newItems);
 
         const changedBookmarkIds = await updateItems(transaction, changedPlacements);
 
@@ -135,17 +143,70 @@ export function createSourcesService({
     },
   };
 
+  /**
+   * When new items count as saved. A source only tells the order, the latest saved
+   * first, and a long list comes in several batches: each goes below the one before.
+   */
+  async function dateNewItems(
+    transaction: Db,
+    {
+      sourceId,
+      runId,
+      externalIds,
+      newInputs,
+      knownPlacements,
+    }: {
+      sourceId: string;
+      runId: string;
+      externalIds: string[];
+      newInputs: PlacementInput[];
+      knownPlacements: Map<string, KnownPlacement>;
+    },
+  ): Promise<NewItem[]> {
+    if (newInputs.length === 0) {
+      return [];
+    }
+
+    const repo = sourcesRepo(transaction);
+
+    const currentTime = clock.now();
+
+    const knownTimes = [...knownPlacements.values()].map(({ createdAt }) => createdAt.getTime());
+
+    const lastKnownIndex = externalIds.findLastIndex((externalId) => knownPlacements.has(externalId));
+
+    const dateBelow = (earliestTimes: number[]) =>
+      earliestTimes.length === 0 ? currentTime : new Date(Math.min(currentTime.getTime(), Math.min(...earliestTimes) - 1));
+
+    // Saved since the last run: below what this run added so far, above what was known.
+    const earliestAdded =
+      knownTimes.length === 0 ? null : await repo.findEarliestSeen(sourceId, runId, new Date(Math.max(...knownTimes)));
+
+    const recentDate = dateBelow(earliestAdded === null ? [] : [earliestAdded.getTime()]);
+
+    // With nothing known further down, they come after all of it. An earlier run may have stopped there.
+    const earliestSeen = await repo.findEarliestSeen(sourceId, runId, null);
+
+    const olderDate = dateBelow([...knownTimes, ...(earliestSeen === null ? [] : [earliestSeen.getTime()])]);
+
+    return newInputs.map((placementInput) => ({
+      placementInput,
+      savedAt: externalIds.indexOf(placementInput.externalId) < lastKnownIndex ? recentDate : olderDate,
+    }));
+  }
+
   /** Links items the server didn't have to the bookmarks of their URLs, adding or restoring those. */
   async function placeNewItems(
     transaction: Db,
     sourceId: string,
-    newInputs: PlacementInput[],
+    newItems: NewItem[],
   ): Promise<string[]> {
     const currentTime = clock.now();
 
     // The latest saved comes first in a batch, and should get the latest id: lists go by it.
-    const inputsWithUrl = newInputs.toReversed().map((placementInput) => ({
+    const inputsWithUrl = newItems.toReversed().map(({ placementInput, savedAt }) => ({
       placementInput,
+      savedAt,
       normalizedUrl: normalizeKnownUrl(placementInput.url),
     }));
 
@@ -164,17 +225,18 @@ export function createSourcesService({
       transaction,
       inputsWithUrl
         .filter(({ normalizedUrl }) => !knownBookmarks.has(normalizedUrl))
-        .map(({ placementInput: { url, title }, normalizedUrl }) => ({
+        .map(({ placementInput: { url, title }, savedAt, normalizedUrl }) => ({
           normalizedUrl,
           url,
           title,
-          addedAt: currentTime,
+          addedAt: savedAt,
         })),
       { hasContent: true },
     );
 
-    const newPlacements = inputsWithUrl.map(({ placementInput, normalizedUrl }) => ({
+    const newPlacements = inputsWithUrl.map(({ placementInput, savedAt, normalizedUrl }) => ({
       ...placementInput,
+      savedAt,
       id: newId(),
       bookmarkId: knownBookmarks.get(normalizedUrl)?.id ?? newBookmarkIds.get(normalizedUrl)!,
     }));

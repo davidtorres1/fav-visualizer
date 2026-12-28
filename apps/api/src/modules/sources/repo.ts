@@ -28,11 +28,15 @@ export interface KnownPlacement {
   url: string;
   title: string;
   metadata: unknown;
+  /** When it counts as saved. */
+  createdAt: Date;
 }
 
 export interface NewSourcePlacement extends PlacementInput {
   id: string;
   bookmarkId: string;
+  /** When it counts as saved. */
+  savedAt: Date;
 }
 
 export function sourcesRepo(db: Db) {
@@ -86,7 +90,7 @@ export function sourcesRepo(db: Db) {
 
     async findPlacements(sourceId: string, externalIds: string[]): Promise<KnownPlacement[]> {
       return db<KnownPlacement[]>`
-        select id, external_id, bookmark_id, url, title, metadata
+        select id, external_id, bookmark_id, url, title, metadata, created_at
         from placements
         where source_id = ${sourceId} and external_id = any(${externalIds}::text[])`;
     },
@@ -96,7 +100,7 @@ export function sourcesRepo(db: Db) {
         return;
       }
 
-      const placementRows = newPlacements.map(({ id, bookmarkId, externalId, url, title, metadata }) => ({
+      const placementRows = newPlacements.map(({ id, bookmarkId, externalId, url, title, metadata, savedAt }) => ({
         id,
         bookmarkId,
         sourceId,
@@ -104,7 +108,7 @@ export function sourcesRepo(db: Db) {
         url,
         title,
         metadata: db.json(metadata),
-        createdAt: currentTime,
+        createdAt: savedAt,
         updatedAt: currentTime,
       }));
 
@@ -130,6 +134,17 @@ export function sourcesRepo(db: Db) {
         set url = ${url}, title = ${title}, metadata = ${db.json(metadata)},
             updated_at = ${currentTime}
         where id = ${placementId}`;
+    },
+
+    /** The earliest date of what a run saw so far, of those after `laterThan` if it's given. */
+    async findEarliestSeen(sourceId: string, runId: string, laterThan: Date | null): Promise<Date | null> {
+      const [seenDates] = await db<{ earliestDate: Date | null }[]>`
+        select min(created_at) as earliest_date
+        from placements
+        where source_id = ${sourceId} and last_seen_run_id = ${runId}
+          ${laterThan === null ? db`` : db`and created_at > ${laterThan}`}`;
+
+      return seenDates!.earliestDate;
     },
 
     /** Marks what a run saw, for `deleteUnseen`. */

@@ -80,6 +80,9 @@ async function syncPosts(
 const listBookmarks = async (query = '') =>
   (await callAsWeb('GET', `/v1/bookmarks${query}`)).json<BookmarkPage>().items;
 
+/** In the order of the list. */
+const listPostIds = async () => (await listBookmarks()).map(({ url }) => url.split('/').at(-1));
+
 const readDetail = async (bookmarkId: string) =>
   (await callAsWeb('GET', `/v1/bookmarks/${bookmarkId}`)).json<BookmarkDetail>();
 
@@ -133,6 +136,56 @@ describe('POST /v1/sources/sync', () => {
 
     // By a word that only its text has.
     assert.deepEqual((await listBookmarks('?q=zebras')).map(({ id }) => id), [latestBookmark!.id]);
+  });
+
+  test('keeps the order of X over all batches of a run', async () => {
+    const { deviceToken } = await createDevice(db);
+
+    const runId = newId();
+
+    for (const [batchIndex, postIds] of [['60', '50'], ['40', '30'], ['20', '10']].entries()) {
+      await syncPosts(deviceToken, postIds.map((postId) => makePost(postId)), { runId, final: batchIndex === 2 });
+
+      clock.advance(30_000);
+    }
+
+    assert.deepEqual(await listPostIds(), ['60', '50', '40', '30', '20', '10']);
+  });
+
+  test('puts what an interrupted run missed below what it read, and what is new above', async () => {
+    const { deviceToken } = await createDevice(db);
+
+    await syncPosts(deviceToken, [makePost('50'), makePost('40')], { reachedEnd: false });
+
+    clock.advance(60_000);
+
+    const runId = newId();
+
+    await syncPosts(deviceToken, [makePost('80'), makePost('70')], { runId, final: false });
+
+    clock.advance(30_000);
+
+    const middlePosts = ['60', '50', '40', '30'].map((postId) => makePost(postId));
+
+    await syncPosts(deviceToken, middlePosts, { runId, final: false });
+
+    clock.advance(30_000);
+
+    await syncPosts(deviceToken, [makePost('20')], { runId });
+
+    assert.deepEqual(await listPostIds(), ['80', '70', '60', '50', '40', '30', '20']);
+  });
+
+  test('a known post that was saved again does not take new ones down with it', async () => {
+    const { deviceToken } = await createDevice(db);
+
+    await syncPosts(deviceToken, [makePost('30'), makePost('20'), makePost('10')]);
+
+    clock.advance(60_000);
+
+    await syncPosts(deviceToken, ['20', '40', '30', '10'].map((postId) => makePost(postId)));
+
+    assert.equal((await listPostIds())[0], '40');
   });
 
   test('has new posts tagged, and never fetches or checks their pages', async () => {
