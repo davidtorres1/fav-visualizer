@@ -2,9 +2,9 @@ import { Value } from 'typebox/value';
 import { CapturedResponse, SCROLL_MESSAGE } from './page-messages.ts';
 import type { BookmarksPage, PageEvent } from './runner.ts';
 
-const BOOKMARKS_URL = 'https://x.com/i/bookmarks';
+const BOOKMARKS_URL = 'https://x.com/i/history';
 
-const BOOKMARKS_PATH = '/i/bookmarks';
+const BOOKMARKS_PATH = '/i/history';
 
 /** Where X sends those who aren't signed in. */
 const LOGIN_PATHS = /^\/(?:$|login|logout|i\/flow\/|account\/access)/;

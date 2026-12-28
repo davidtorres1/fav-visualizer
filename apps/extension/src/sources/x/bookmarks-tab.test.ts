@@ -21,7 +21,7 @@ async function openPage() {
 test('opens the bookmarks behind the current tab, and leaves nothing behind', async () => {
   const { bookmarksPage, bookmarksTab } = await openPage();
 
-  expect(bookmarksTab).toMatchObject({ url: 'https://x.com/i/bookmarks', active: false });
+  expect(bookmarksTab).toMatchObject({ url: 'https://x.com/i/history', active: false });
   expect([...fakeChrome.tabs.contentScripts.values()].map(({ world, matches }) => [world, matches])).toEqual([
     ['MAIN', ['https://x.com/*']],
     ['ISOLATED', ['https://x.com/*']],
@@ -73,7 +73,7 @@ test('passes on what its own tab sends, in order, and nothing from others', asyn
 test('notices a login, another page, and a closed tab', async () => {
   const { bookmarksPage, bookmarksTab } = await openPage();
 
-  fakeChrome.tabs.navigateTab(bookmarksTab.id, 'https://x.com/i/bookmarks/all');
+  fakeChrome.tabs.navigateTab(bookmarksTab.id, 'https://x.com/i/history/all');
 
   expect(await bookmarksPage.nextEvent(0)).toEqual({ type: 'quiet' });
 

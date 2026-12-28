@@ -32,7 +32,7 @@ export function createFakeRuntime() {
   return {
     /** From a script of the extension in a web page. */
     sendFromTab: (tabId: number, message: unknown) =>
-      deliverMessage(message, { url: 'https://x.com/i/bookmarks', tab: { id: tabId } }),
+      deliverMessage(message, { url: 'https://x.com/i/history', tab: { id: tabId } }),
 
     runtimeApi: {
       getManifest: () => ({ version: '0.1.0' }),
