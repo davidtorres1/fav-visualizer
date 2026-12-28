@@ -26,6 +26,14 @@ export const OUTPUT_JSON_SCHEMA = {
   additionalProperties: false,
 };
 
+/** For Claude Code, which does know lengths, and has the LLM correct what doesn't fit. */
+export const STRICT_OUTPUT_JSON_SCHEMA = structuredClone(OUTPUT_JSON_SCHEMA);
+
+Object.assign(STRICT_OUTPUT_JSON_SCHEMA.properties.results.items.properties.tags, {
+  minItems: 1,
+  maxItems: MAX_TAGS_PER_BOOKMARK,
+});
+
 const outputCheck = Compile(
   Type.Object({
     results: Type.Array(

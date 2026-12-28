@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { normalizeTagName } from '@fav/shared';
-import { createAnthropicClient } from '../src/modules/tagging/anthropic-client.ts';
+import { createLlmClient } from '../src/modules/tagging/create-llm-client.ts';
 import type { BookmarkToTag, LlmClient } from '../src/modules/tagging/llm-client.ts';
 
 // Tags about 50 made-up bookmarks with the real model, and says how well the
@@ -132,12 +132,16 @@ export const readFixtures = async () => {
 };
 
 if (import.meta.main) {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const llmClient = createLlmClient({
+    TAGGING_PROVIDER: process.env.TAGGING_PROVIDER === 'claude-code' ? 'claude-code' : 'api',
+    ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY || undefined,
+    CLAUDE_CODE_PATH: process.env.CLAUDE_CODE_PATH || 'claude',
+  });
 
-  if (apiKey) {
-    console.log(formatReport(await evaluateTagging(createAnthropicClient({ apiKey }), await readFixtures())));
+  if (llmClient) {
+    console.log(formatReport(await evaluateTagging(llmClient, await readFixtures())));
   } else {
-    console.error('Set ANTHROPIC_API_KEY first. This uses the real model, for a few cents.');
+    console.error('Set ANTHROPIC_API_KEY or TAGGING_PROVIDER=claude-code first. This uses the real model, for a few cents.');
 
     process.exitCode = 1;
   }

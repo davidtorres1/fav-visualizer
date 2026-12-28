@@ -13,7 +13,7 @@ import { createCheckScheduler } from './modules/linkcheck/check-scheduler.ts';
 import { createLinkcheckService } from './modules/linkcheck/service.ts';
 import { createNotifier } from './modules/realtime/notifier.ts';
 import { createOpsService } from './modules/sync/ops-service.ts';
-import { createAnthropicClient } from './modules/tagging/anthropic-client.ts';
+import { createLlmClient } from './modules/tagging/create-llm-client.ts';
 import { createDrainScheduler } from './modules/tagging/drain-scheduler.ts';
 import { createTaggingService } from './modules/tagging/service.ts';
 import { createTagsService } from './modules/tags/service.ts';
@@ -39,9 +39,9 @@ async function startWorker() {
     await db.end({ timeout: 5 });
   });
 
-  const { ANTHROPIC_API_KEY: anthropicApiKey } = workerConfig;
+  const llmClient = createLlmClient(workerConfig);
 
-  if (anthropicApiKey === undefined) {
+  if (llmClient === null) {
     workerLogger.warn('no ANTHROPIC_API_KEY, so new bookmarks get no tags');
   }
 
@@ -70,7 +70,7 @@ async function startWorker() {
       contentService: createContentService(serviceDeps),
       linkcheckService: createLinkcheckService(serviceDeps),
       taggingService: createTaggingService(serviceDeps),
-      llmClient: anthropicApiKey === undefined ? null : createAnthropicClient({ apiKey: anthropicApiKey }),
+      llmClient,
     }),
   );
 

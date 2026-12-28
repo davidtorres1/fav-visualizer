@@ -36,7 +36,7 @@ The X part is the least certain. Its test data was written by hand from the know
 
 ## Stage 3: Tagging with the real AI
 
-Needs an `ANTHROPIC_API_KEY` in `.env`, and costs money.
+Needs an `ANTHROPIC_API_KEY` in `.env`, and costs money. Or `TAGGING_PROVIDER=claude-code`, which uses your Claude subscription.
 
 - [ ] `eval:tagging` on its sample; judge the tags. (7.6, 7.11)
 - [ ] Tag about 100 bookmarks, then the rest. (7.5, 7.7)

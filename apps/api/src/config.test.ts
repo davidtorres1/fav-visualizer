@@ -22,7 +22,15 @@ describe('loadConfig', () => {
   test('applies defaults and converts types', () => {
     assert.deepEqual(
       { ...loadConfig(requiredEnv) },
-      { NODE_ENV: 'development', HOST: '127.0.0.1', PORT: 3000, LOG_LEVEL: 'info', ...requiredEnv },
+      {
+        NODE_ENV: 'development',
+        HOST: '127.0.0.1',
+        PORT: 3000,
+        LOG_LEVEL: 'info',
+        TAGGING_PROVIDER: 'api',
+        CLAUDE_CODE_PATH: 'claude',
+        ...requiredEnv,
+      },
     );
 
     const loadedConfig = loadConfig({ ...requiredEnv, PORT: '8080', LOG_LEVEL: 'debug', NODE_ENV: 'test' });

@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Config } from '../../config.ts';
-import { LlmOutputError, type LlmClient } from './llm-client.ts';
-import { OUTPUT_JSON_SCHEMA, parseOutput } from './output-schema.ts';
+import { askForTags } from './ask-for-tags.ts';
+import type { LlmClient } from './llm-client.ts';
+import { OUTPUT_JSON_SCHEMA } from './output-schema.ts';
 import { buildBookmarksPrompt, buildSystemPrompt } from './prompt.ts';
 
 /** The choice of the spec: cheap, and good enough for topics. */
@@ -11,9 +12,6 @@ const TIMEOUT_MS = 90_000;
 
 /** Each bookmark takes about 30. */
 const MAX_OUTPUT_TOKENS = 8_192;
-
-/** The first one, and one more. */
-const OUTPUT_ATTEMPTS = 2;
 
 export type FetchFunction = NonNullable<ConstructorParameters<typeof Anthropic>[0]>['fetch'];
 
@@ -33,9 +31,7 @@ export function createAnthropicClient({ apiKey, fetch: fetchFunction }: Anthropi
 
   return {
     async tagChunk({ bookmarks, ...vocabulary }) {
-      let lastProblem = '';
-
-      for (let attemptNumber = 1; attemptNumber <= OUTPUT_ATTEMPTS; attemptNumber++) {
+      return askForTags(bookmarks, async () => {
         const llmMessage = await anthropic.messages.create({
           model: MODEL,
           max_tokens: MAX_OUTPUT_TOKENS,
@@ -46,25 +42,11 @@ export function createAnthropicClient({ apiKey, fetch: fetchFunction }: Anthropi
 
         // A refusal or an answer that was cut off isn't what the schema promises.
         if (llmMessage.stop_reason !== 'end_turn') {
-          lastProblem = `The answer ended early (${llmMessage.stop_reason}).`;
-
-          continue;
+          return { problem: `The answer ended early (${llmMessage.stop_reason}).` };
         }
 
-        const outputText = llmMessage.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
-
-        const parsedOutput = parseOutput(outputText, bookmarks.length);
-
-        if ('tags' in parsedOutput) {
-          return {
-            results: bookmarks.map(({ id }, index) => ({ bookmarkId: id, tags: parsedOutput.tags.get(index + 1)! })),
-          };
-        }
-
-        lastProblem = parsedOutput.problem;
-      }
-
-      throw new LlmOutputError(lastProblem);
+        return { outputText: llmMessage.content.map((block) => (block.type === 'text' ? block.text : '')).join('') };
+      });
     },
   };
 }

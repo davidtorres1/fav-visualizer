@@ -14,7 +14,11 @@ const ConfigSchema = Type.Object({
   DATABASE_URL: PostgresUrl,
   /** The web app password (TD §3 "auth"), printed by `password:hash`. */
   APP_PASSWORD_HASH: Type.String({ pattern: '^\\$argon2id\\$v=\\d+\\$m=\\d+,t=\\d+,p=\\d+\\$[A-Za-z0-9+/]+\\$[A-Za-z0-9+/]+$' }),
-  /** Without it, the worker chooses no tags. */
+  /** Who chooses tags: the paid API, or the installed Claude Code with its subscription. */
+  TAGGING_PROVIDER: Type.Enum(['api', 'claude-code'], { default: 'api' }),
+  /** For `claude-code`: the command, or its full path when it's not in PATH. */
+  CLAUDE_CODE_PATH: Type.String({ minLength: 1, default: 'claude' }),
+  /** For `api`. Without it, the worker chooses no tags. */
   ANTHROPIC_API_KEY: Type.Optional(Type.String({ minLength: 1 })),
 });
 
