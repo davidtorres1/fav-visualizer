@@ -6,7 +6,7 @@ Last updated: 2026-12-23
 
 # fav-visualizer
 
-During past years i've been bookmarking all type of sites from technical posts, tutorials to even things i want to buy later. With every bookmark searching for a site became a problem, with more than 100 sites searching for a specific one is a real problem. Adding to that is the fact that some sites doesn't even exists now, so the bookmark list keeps growing and a lot of bookmarks become accumulated garbage. 
+During past years i've been bookmarking all type of sites from technical posts, tutorials to even things i want to buy later. With every bookmark added searching for a site became a problem, with more than 100 sites searching for a specific one is a real problem. Adding to that is the fact that some sites doesn't even exists now, so the bookmark list keeps growing and a lot of bookmarks become accumulated garbage. 
 
 ## Objective
 
